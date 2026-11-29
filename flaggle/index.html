@@ -308,6 +308,24 @@
     .share-btn:hover { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.18); }
     .share-btn.copied { color: var(--green); border-color: rgba(58,143,114,0.4); }
 
+    /* ─── stats, countdown, practice ─── */
+    .back { color: var(--muted); text-decoration: none; font-size: 0.8rem; font-family: 'Space Grotesk', sans-serif; }
+    .back:hover { color: var(--text); }
+    .mode-tag { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.1em; color: var(--yellow); margin-left: 0.4rem; vertical-align: middle; }
+    .after { display: none; margin-top: 1rem; }
+    .after.show { display: block; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; text-align: center; margin-bottom: 1rem; }
+    .stats b { display: block; font-size: 1.35rem; font-weight: 600; }
+    .stats span { font-size: 0.66rem; color: var(--muted); letter-spacing: 0.04em; }
+    .dist { display: grid; gap: 4px; margin-bottom: 1rem; font-size: 0.75rem; }
+    .dist div { display: flex; align-items: center; gap: 6px; }
+    .dist i { font-style: normal; width: 10px; color: var(--muted); }
+    .dist em { font-style: normal; min-width: 22px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.1); text-align: right; font-weight: 600; }
+    .dist em.today { background: var(--green); }
+    .next { text-align: center; font-size: 0.8rem; color: var(--muted); margin: 0.2rem 0 0.8rem; }
+    .next b { color: var(--text); font-variant-numeric: tabular-nums; }
+    .share-btn.alt { background: rgba(201,154,48,0.14); border-color: rgba(201,154,48,0.4); }
+
     /* ─── how to ─── */
     .how {
       font-size: 0.75rem;
@@ -343,7 +361,8 @@
 <div class="wrap">
 
   <header>
-    <div class="logo">🌍 Flag<em>gle</em></div>
+    <div class="logo">🌍 Flag<em>gle</em><span class="mode-tag" id="mode-tag"></span></div>
+    <a class="back" href="../index.html">← arcade</a>
   </header>
 
   <!-- Flag -->
@@ -378,9 +397,15 @@
   <!-- Guess history -->
   <div class="guesses" id="guesses"></div>
 
-  <!-- Share -->
+  <!-- After the daily: stats, countdown, share, practice -->
+  <div class="after" id="after">
+    <div class="stats" id="stats"></div>
+    <div class="dist" id="dist"></div>
+    <p class="next" id="next"></p>
+  </div>
   <div class="share-row" id="share-row">
-    <button class="share-btn" id="share-btn">📋 Copy results</button>
+    <button class="share-btn" id="share-btn">📋 Share result</button>
+    <button class="share-btn alt" id="practice-btn">🎲 Practice flag</button>
   </div>
 
   <!-- How to play -->
@@ -616,10 +641,14 @@ function seededShuffle(arr, seed) {
 }
 const DAILY_LIST = seededShuffle(COUNTRIES, 0xF1A6616);
 
-const TODAY = new Date().toISOString().slice(0, 10);
-const EPOCH = new Date('2025-01-01T00:00:00Z');
-const DAY_N = Math.floor((Date.now() - EPOCH) / 86400000) + 1;
-const ANSWER = DAILY_LIST[DAY_N % DAILY_LIST.length];
+// The daily flag changes at local midnight, not UTC.
+const localDay = d => { const x = new Date(d); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 86400000; };
+const _now = new Date();
+const TODAY = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
+const DAY_N = localDay(_now) - Date.UTC(2025, 0, 1) / 86400000 + 1;
+const DAILY = DAILY_LIST[DAY_N % DAILY_LIST.length];
+let ANSWER = DAILY;
+let practice = false;
 const MAX_G  = 6;
 
 // ─────────────────────────────────────────────────
@@ -668,7 +697,9 @@ function flagEmoji(code) {
 //  STATE
 // ─────────────────────────────────────────────────
 const STORE_KEY = `flaggle_${TODAY}`;
-let state = JSON.parse(localStorage.getItem(STORE_KEY) || 'null') || {
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+let state = load(STORE_KEY, null) || {
   guesses: [],   // [{code, name, dist, pct, dir, correct}]
   done: false,
   won:  false,
@@ -769,6 +800,8 @@ function renderBanner() {
 function renderShare() {
   if (!state.done) { $shareRow.classList.remove('show'); return; }
   $shareRow.classList.add('show');
+  $shareBtn.style.display = practice ? 'none' : '';
+  document.getElementById('practice-btn').textContent = practice ? '🎲 Another flag' : '🎲 Practice flag';
 }
 
 function renderInput() {
@@ -786,19 +819,33 @@ function render(animateLast = false) {
   renderBanner();
   renderShare();
   renderInput();
+  renderAfter();
 }
 
 // ─────────────────────────────────────────────────
 //  AUTOCOMPLETE
 // ─────────────────────────────────────────────────
 const SORTED = [...COUNTRIES].sort((a, b) => a.n.localeCompare(b.n));
-const guessedCodes = new Set(state.guesses.map(g => g.code));
+let guessedCodes = new Set(state.guesses.map(g => g.code));
+// Match without accents or punctuation, and accept common alternative names.
+const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+const ALIASES = {
+  us: ['usa', 'united states of america', 'america'], gb: ['uk', 'great britain', 'britain', 'england'],
+  cz: ['czechia'], tr: ['turkiye'], mm: ['burma'], tl: ['east timor'], sz: ['swaziland'], cv: ['cabo verde'],
+  cd: ['drc', 'congo kinshasa', 'democratic republic of the congo'], cg: ['congo', 'congo brazzaville'],
+  ci: ["cote d'ivoire", 'cote divoire'], nl: ['holland'], kr: ['korea'], kp: ['dprk'], ae: ['uae', 'emirates'],
+  mk: ['macedonia'], va: ['vatican', 'holy see'], fm: ['federated states of micronesia'], ps: ['palestinian territories'],
+  ba: ['bosnia'], tt: ['trinidad'], ag: ['antigua'], kn: ['st kitts'], lc: ['st lucia'], vc: ['st vincent'], st: ['sao tome'],
+};
+const KEYS = new Map(COUNTRIES.map(c => [c.c, [norm(c.n), ...(ALIASES[c.c] || []).map(norm)]]));
+const matches = (c, q) => KEYS.get(c.c).some(k => k.includes(q));
+const exact = (c, q) => KEYS.get(c.c).some(k => k === q);
 
 let ddItems   = [];
 let focusIdx  = -1;
 
 function highlight(text, q) {
-  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  const i = norm(text).length === text.length ? norm(text).indexOf(norm(q)) : text.toLowerCase().indexOf(q.toLowerCase());
   if (i < 0 || !q) return text;
   return text.slice(0, i) +
     `<span class="dd-match">${text.slice(i, i + q.length)}</span>` +
@@ -807,7 +854,7 @@ function highlight(text, q) {
 
 function openDropdown(q) {
   ddItems = SORTED
-    .filter(c => c.n.toLowerCase().includes(q.toLowerCase()) && !guessedCodes.has(c.c))
+    .filter(c => matches(c, norm(q)) && !guessedCodes.has(c.c))
     .slice(0, 8);
   focusIdx = -1;
 
@@ -874,9 +921,9 @@ $input.addEventListener('keydown', e => {
 $btn.addEventListener('click', trySubmitFromInput);
 
 function trySubmitFromInput() {
-  const q   = $input.value.trim().toLowerCase();
+  const q   = norm($input.value);
   if (!q) return;
-  const hit = SORTED.find(c => c.n.toLowerCase() === q && !guessedCodes.has(c.c));
+  const hit = SORTED.find(c => exact(c, q) && !guessedCodes.has(c.c));
   if (hit) submitGuess(hit);
   else {
     // shake the input
@@ -903,7 +950,10 @@ function submitGuess(country) {
   if (correct)           { state.done = true; state.won = true; }
   else if (wrong >= MAX_G) { state.done = true; state.won = false; }
 
-  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  if (!practice) {
+    save(STORE_KEY, state);
+    if (state.done) recordResult();
+  }
 
   $input.value = '';
   closeDropdown();
@@ -913,24 +963,82 @@ function submitGuess(country) {
 // ─────────────────────────────────────────────────
 //  SHARE
 // ─────────────────────────────────────────────────
+// Spoiler-free: one line per guess with direction and closeness, never country names.
+function shareSquares(pct) { return pct >= 100 ? '🟩' : pct >= 80 ? '🟨' : pct >= 50 ? '🟧' : '🟥'; }
 $shareBtn.addEventListener('click', () => {
   const lines = [
-    `🌍 Flaggle #${DAY_N} — ${state.won ? state.guesses.length : 'X'}/${MAX_G}`,
-    '',
-    ...state.guesses.map(g =>
-      g.correct
-        ? `🟩 ${g.name}`
-        : `${g.dir} ${g.name} — ${g.dist.toLocaleString()} km`
-    ),
+    `🌍 Flaggle #${DAY_N} ${state.won ? state.guesses.length : 'X'}/${MAX_G}`,
+    ...state.guesses.map(g => g.correct ? '🟩🎉' : `${shareSquares(g.pct)}${g.dir}`),
+    location.href.split('?')[0],
   ];
-  navigator.clipboard.writeText(lines.join('\n')).then(() => {
+  const text = lines.join('\n');
+  const done = () => {
     $shareBtn.textContent = '✅ Copied!';
     $shareBtn.classList.add('copied');
-    setTimeout(() => {
-      $shareBtn.textContent = '📋 Copy results';
-      $shareBtn.classList.remove('copied');
-    }, 2500);
-  });
+    setTimeout(() => { $shareBtn.textContent = '📋 Share result'; $shareBtn.classList.remove('copied'); }, 2500);
+  };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
+  else navigator.clipboard.writeText(text).then(done);
+});
+
+// ─────────────────────────────────────────────────
+//  STATS (daily only)
+// ─────────────────────────────────────────────────
+function recordResult() {
+  const st = load('flaggle_stats', { played: 0, wins: 0, streak: 0, best: 0, last: null, dist: [0, 0, 0, 0, 0, 0] });
+  if (st.last === TODAY) return;
+  st.played++;
+  const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  if (state.won) {
+    st.wins++;
+    st.streak = st.lastWin === yesterday ? st.streak + 1 : 1;
+    st.best = Math.max(st.best, st.streak);
+    st.dist[state.guesses.length - 1]++;
+    st.lastWin = TODAY;
+  } else {
+    st.streak = 0;
+  }
+  st.last = TODAY;
+  save('flaggle_stats', st);
+}
+
+function renderAfter() {
+  const $after = document.getElementById('after');
+  $after.classList.toggle('show', state.done && !practice);
+  if (!state.done || practice) return;
+  const st = load('flaggle_stats', { played: 0, wins: 0, streak: 0, best: 0, dist: [0, 0, 0, 0, 0, 0] });
+  document.getElementById('stats').innerHTML = [
+    [st.played, 'Played'], [st.played ? Math.round(st.wins / st.played * 100) : 0, 'Win %'], [st.streak, 'Streak'], [st.best, 'Best streak'],
+  ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  const max = Math.max(1, ...st.dist);
+  document.getElementById('dist').innerHTML = st.dist.map((n, i) =>
+    `<div><i>${i + 1}</i><em class="${state.won && state.guesses.length === i + 1 ? 'today' : ''}" style="width:${8 + n / max * 82}%">${n}</em></div>`).join('');
+  tickNext();
+}
+function tickNext() {
+  const el = document.getElementById('next');
+  if (!el || practice || !state.done) return;
+  const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
+  const s = Math.max(0, Math.floor((mid - now) / 1000));
+  el.innerHTML = `Next flag in <b>${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s</b>`;
+}
+setInterval(tickNext, 1000);
+
+// ─────────────────────────────────────────────────
+//  PRACTICE (random flags, not saved, no stats)
+// ─────────────────────────────────────────────────
+document.getElementById('practice-btn').addEventListener('click', () => {
+  practice = true;
+  let pick;
+  do { pick = COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)]; } while (pick.c === DAILY.c || pick.c === ANSWER.c);
+  ANSWER = pick;
+  state = { guesses: [], done: false, won: false };
+  guessedCodes = new Set();
+  $input.disabled = false; $btn.disabled = false;
+  $input.placeholder = 'Country name…';
+  document.getElementById('mode-tag').textContent = 'PRACTICE';
+  render(false);
+  $input.focus();
 });
 
 // ─────────────────────────────────────────────────
