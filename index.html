@@ -409,44 +409,41 @@
       }));
     })();
 
-    // Corral: the real field look: a grid with a green border, claimed land, rocks,
-    // a fence growing both ways with bright heads, and glowing sparks bouncing in the open.
+    // Corral: what a field looks like mid-game. Most of it is claimed (green), sparks
+    // bounce inside the pockets still open, fenced in, and a meter shows the share claimed.
     (() => {
       const svg = document.getElementById('corral-art');
-      const cols = 36, rows = 20, cs = 6, x0 = 12, y0 = 10;
-      const fill = (x, y, w, h, f) => svg.appendChild(el('rect', { x: x0 + x * cs, y: y0 + y * cs, width: w * cs + 0.3, height: h * cs + 0.3, fill: f }));
-      fill(0, 0, cols, rows, 'rgba(255,255,255,0.03)');
-      const grid = el('path', { d: [...Array(cols - 1)].map((_, i) => `M${x0 + (i + 1) * cs} ${y0}v${rows * cs}`).join('') + [...Array(rows - 1)].map((_, i) => `M${x0} ${y0 + (i + 1) * cs}h${cols * cs}`).join(''), stroke: 'rgba(255,255,255,0.04)', 'stroke-width': 0.6 });
-      svg.appendChild(grid);
-      const claimed = 'rgba(58,143,114,0.42)', edge = 'rgba(58,143,114,0.75)';
-      fill(1, 1, 9, rows - 2, claimed);          // claimed on the left
-      fill(10, 13, cols - 11, rows - 14, claimed); // and along the bottom
-      fill(10, 9, 5, 4, claimed);
-      fill(0, 0, cols, 1, edge); fill(0, rows - 1, cols, 1, edge); fill(0, 0, 1, rows, edge); fill(cols - 1, 0, 1, rows, edge);
-      // rocks
-      for (const [x, y] of [[24, 4], [25, 4], [24, 5], [25, 5], [26, 5]]) {
-        fill(x, y, 1, 1, 'rgba(120,126,150,0.55)');
+      const cols = 28, rows = 16, cs = 8, x0 = 8, y0 = 6;
+      const X = c => x0 + c * cs, Y = r => y0 + r * cs;
+      const rect = (c, r, w, h, fill, extra = {}) => svg.appendChild(el('rect', { x: X(c), y: Y(r), width: w * cs, height: h * cs, fill, ...extra }));
+      rect(0, 0, cols, rows, 'rgba(58,143,114,0.5)');                 // claimed land
+      rect(0, 0, cols, rows, 'none', { stroke: 'rgba(123,196,127,0.9)', 'stroke-width': 3, rx: 3 });
+      // Open pockets (dark), each edged with a bright fence.
+      const pockets = [[3, 2, 12, 7], [17, 8, 8, 5]];
+      for (const [c, r, w, h] of pockets) {
+        rect(c, r, w, h, '#1E1E36');
+        svg.appendChild(el('path', { d: [...Array(w - 1)].map((_, i) => `M${X(c + i + 1)} ${Y(r)}v${h * cs}`).join('') + [...Array(h - 1)].map((_, i) => `M${X(c)} ${Y(r + i + 1)}h${w * cs}`).join(''), stroke: 'rgba(255,255,255,0.05)', 'stroke-width': 0.6 }));
+        rect(c, r, w, h, 'none', { stroke: '#C99A30', 'stroke-width': 1.6, opacity: 0.85 });
       }
-      fill(24, 4, 2, 0.18, 'rgba(255,255,255,0.18)'); fill(26, 5, 1, 0.18, 'rgba(255,255,255,0.18)');
-      // fence in progress: two arms from where it was placed, heads glowing
-      const fy = 7, fa = 13, fb = 27;
-      svg.appendChild(el('rect', { x: x0 + fa * cs + 1, y: y0 + fy * cs + 1, width: (fb - fa) * cs - 2, height: cs - 2, fill: '#C99A30', filter: 'url(#glow)' }));
-      for (const hx of [fa, fb]) svg.appendChild(el('circle', { cx: x0 + hx * cs, cy: y0 + fy * cs + cs / 2, r: 2.2, fill: '#F9FAFB' }));
-      // sparks
-      const spark = (r, core, glow, xs, ys, dur) => {
-        const g = el('g', {});
-        const halo = el('circle', { r: r * 2.4, fill: glow, opacity: 0.35 });
-        const c = el('circle', { r, fill: core });
-        for (const n of [halo, c]) {
-          n.appendChild(el('animate', { attributeName: 'cx', values: xs, dur, repeatCount: 'indefinite' }));
-          n.appendChild(el('animate', { attributeName: 'cy', values: ys, dur, repeatCount: 'indefinite' }));
-          g.appendChild(n);
+      // Sparks bouncing inside the pockets.
+      const spark = (r, core, glow, xs, ys, d) => {
+        for (const [rad, fill, op] of [[r * 2.4, glow, 0.35], [r, core, 1]]) {
+          const c = el('circle', { r: rad, fill, opacity: op });
+          c.appendChild(el('animate', { attributeName: 'cx', values: xs, dur: d, repeatCount: 'indefinite' }));
+          c.appendChild(el('animate', { attributeName: 'cy', values: ys, dur: d, repeatCount: 'indefinite' }));
+          svg.appendChild(c);
         }
-        svg.appendChild(g);
       };
-      spark(3, '#C8572E', '#C99A30', '120;205;170;120', '24;40;66;24', '4s');      // ember
-      spark(2.2, '#C99A30', '#F9FAFB', '200;110;150;200', '60;30;72;60', '2.6s');  // dart
-      spark(4.4, '#6366F1', '#7A5BB0', '160;215;190;160', '70;25;55;70', '5.5s');   // boulder
+      spark(3.4, '#C8572E', '#C99A30', `${X(3) + 6};${X(15) - 6};${X(9)};${X(3) + 6}`, `${Y(2) + 6};${Y(6)};${Y(9) - 6};${Y(2) + 6}`, '3.4s');
+      spark(2.4, '#C99A30', '#F9FAFB', `${X(14) - 5};${X(5)};${X(11)};${X(14) - 5}`, `${Y(8) - 5};${Y(4)};${Y(2) + 5};${Y(8) - 5}`, '2.2s');
+      spark(4, '#6366F1', '#7A5BB0', `${X(17) + 7};${X(25) - 7};${X(21)};${X(17) + 7}`, `${Y(10)};${Y(12) - 2};${Y(8) + 7};${Y(10)}`, '4.4s');
+      // Claimed meter.
+      const mx = X(16), my = Y(2.2);
+      const t = el('text', { x: X(26), y: Y(1.6), 'text-anchor': 'end', 'font-family': 'Space Grotesk, sans-serif', 'font-weight': 700, 'font-size': 11, fill: '#F9FAFB' });
+      t.textContent = '78% claimed';
+      svg.appendChild(t);
+      svg.appendChild(el('rect', { x: mx, y: my + 4, width: X(26) - mx, height: 4, rx: 2, fill: 'rgba(0,0,0,0.3)' }));
+      svg.appendChild(el('rect', { x: mx, y: my + 4, width: (X(26) - mx) * 0.78, height: 4, rx: 2, fill: '#7BC47F' }));
     })();
 
     // Snake: a snake on a dot grid heading for food.
