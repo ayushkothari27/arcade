@@ -250,7 +250,7 @@ function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch 
 //  LEVELS
 // ─────────────────────────────────────────────────
 // Pixel-art levels: one character is one dot, and every dot is its own brick.
-//   color letter = 1 hit (see PALETTE) · % = gold, 2 hits (then a plain yellow dot)
+//   color letter = a dot (see PALETTE) · % = gold bonus dot, worth 5× · every dot pops in one hit
 //   # = steel (unbreakable) · * = bomb (clears a 5x5 patch, can chain) · . = empty
 // Dots are sized per level so each picture fills the field.
 const LEVELS = [
@@ -590,9 +590,9 @@ function buildLevel(level) {
     [...row].forEach((ch, x) => {
       if (ch === '.') return;
       const kind = ch === '#' ? 'steel' : ch === '*' ? 'bomb' : 'normal';
-      const hp = ch === '%' ? 2 : 1;
+      const hp = 1;
       const color = kind === 'steel' ? C.steel : kind === 'bomb' ? C.pink : ch === '%' ? GOLD : PALETTE[ch];
-      const g = { kind, hp, max: hp, flash: 0, color, dots: [], phase: Math.random() * 6 };
+      const g = { kind, hp, max: hp, flash: 0, color, dots: [], phase: Math.random() * 6, gold: ch === '%' };
       const d = { g, c: x, r: y, cx: BRICK_LEFT + x * PITCH + DOT / 2, cy: BRICK_TOP + y * PITCH + DOT / 2 };
       grid[y * COLS + x] = d;
       g.dots.push(d);
@@ -792,19 +792,13 @@ function hitBrick(br, fire) {
   if (br.kind === 'steel') { br.flash = 1; sfx.steel(); return; }
   br.hp = fire ? 0 : br.hp - 1;
   br.flash = 1;
-  if (br.hp > 0) {
-    // Gold loses its shine and becomes a plain yellow dot.
-    br.color = C.yellow;
-    burst(br.cx, br.cy, GOLD, 5);
-    sfx.steel();
-    return;
-  }
+  if (br.hp > 0) return;
 
   // Popped: take all its dots off the grid.
   for (const d of br.dots) G.grid[d.r * COLS + d.c] = null;
   G.alive--;
   G.combo++;
-  G.score += Math.round(10 * br.max * (1 + Math.min(G.combo, 50) * 0.05));
+  G.score += Math.round(10 * (br.gold ? 5 : 1) * (1 + Math.min(G.combo, 50) * 0.05));
   burst(br.cx, br.cy, br.color, 3 + br.dots.length * 2);
   if (!fire || Math.random() < 0.3) sfx.brick(G.combo);
   maybeDrop(br.cx, br.cy);
@@ -1142,7 +1136,7 @@ function drawHUD() {
   }
 }
 
-// Dots are pre-rendered once per look (color × hits left × kind) and stamped with drawImage,
+// Dots are pre-rendered once per look (color × kind × size) and stamped with drawImage,
 // so hundreds of shaded dots stay cheap on phones.
 const dotSprites = new Map();
 const SPRITE_RES = 6;   // sprite pixels per logical unit
@@ -1152,7 +1146,7 @@ function shade(hex, k) {
   return `rgb(${n.map(v => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k))).join(',')})`;
 }
 function dotSprite(color, hp, kind) {
-  const key = `${color}|${hp}|${kind}|${DOT_R}`;
+  const key = `${color}|${kind}|${DOT_R}`;
   let cv = dotSprites.get(key);
   if (cv) return cv;
   const size = (DOT_R + SPRITE_PAD) * 2;
@@ -1178,8 +1172,8 @@ function dotSprite(color, hp, kind) {
   g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.fill();
   g.fillStyle = 'rgba(255,255,255,0.55)';
   g.beginPath(); g.ellipse(c - r * 0.35, c - r * 0.42, r * 0.3, r * 0.2, -0.6, 0, Math.PI * 2); g.fill();
-  if (hp >= 2) {
-    // Gold: a four-point sparkle. One hit knocks it off, leaving a plain yellow dot.
+  if (color === GOLD) {
+    // Gold bonus dot: a four-point sparkle.
     g.fillStyle = '#FFF6D6';
     g.beginPath();
     const q = r * 0.62, t = r * 0.14;
