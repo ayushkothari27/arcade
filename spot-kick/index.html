@@ -497,7 +497,42 @@ function shootFromSwipe(pts, dx, dy, L, dur) {
   });
 }
 
+// Keyboard keeper: 9 dive spots laid out like the goal (Q W E / A S D / Z X C, or the
+// number pad), or arrow keys, where two arrows pressed together make a corner.
+const DIVE_COLS = [-0.72, 0, 0.72], DIVE_ROWS = [0.82, 0.45, 0.1];
+const ZONE_KEYS = { q: [0, 0], w: [1, 0], e: [2, 0], a: [0, 1], s: [1, 1], d: [2, 1], z: [0, 2], x: [1, 2], c: [2, 2] };
+const NUMPAD = { 7: [0, 0], 8: [1, 0], 9: [2, 0], 4: [0, 1], 5: [1, 1], 6: [2, 1], 1: [0, 2], 2: [1, 2], 3: [2, 2] };
+let usedKeys = matchMedia('(hover: hover) and (pointer: fine)').matches;
+let arrowCombo = null;
+const canDive = () => (state === 'runup' || state === 'flight') && G.turn === 'cpu' && G.keeper && !G.keeper.diving;
+function keyDive(col, row) {
+  if (!canDive()) return;
+  const gx = DIVE_COLS[col], gy = DIVE_ROWS[row];
+  const [x, y] = toScreen(gx, gy);
+  G.diveMark = { x, y, t: now() };
+  dive(G.keeper, gx, gy);
+}
 window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const zone = (e.code && e.code.startsWith('Numpad') && NUMPAD[e.code.slice(6)]) || ZONE_KEYS[k];
+  if (zone && canDive()) { usedKeys = true; e.preventDefault(); keyDive(zone[0], zone[1]); return; }
+  const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (arrow && canDive()) {
+    usedKeys = true; e.preventDefault();
+    // Wait a beat for a second arrow so ← + ↑ makes the top corner.
+    if (!arrowCombo) {
+      arrowCombo = { h: 0, v: 0 };
+      setTimeout(() => {
+        const c = arrowCombo; arrowCombo = null;
+        keyDive(c.h + 1, c.v === 0 ? 1 : c.v < 0 ? 0 : 2);
+      }, 90);
+    }
+    if (arrow[0]) arrowCombo.h = arrow[0];
+    if (arrow[1]) arrowCombo.v = arrow[1];
+    return;
+  }
+  if ((e.key === ' ' || e.key === 'Enter') && state === 'over') { e.preventDefault(); card.querySelector('.btn')?.click(); return; }
   if (e.key === 'm' || e.key === 'M') muted = !muted;
   if ((e.key === 'p' || e.key === 'Escape') && state !== 'menu' && state !== 'over') togglePause();
 });
@@ -550,7 +585,7 @@ function showMenu() {
     <div class="rules">
       <div>${dot(C.yellow)}<span><b>Shoot:</b> swipe from the ball to the spot you want in the goal. Faster hits harder but less accurately.</span></div>
       <div>${dot(C.orange)}<span><b>Curl it:</b> bend your swipe. The keeper reads where you started aiming.</span></div>
-      <div>${dot(C.indigo)}<span><b>Save:</b> tap where to dive. Watch which way the shooter leans in the run-up, though some sell you a dummy, and a shooter who sees you go early may switch sides.</span></div>
+      <div>${dot(C.indigo)}<span><b>Save:</b> tap where to dive, or use the keys (Q W E / A S D / Z X C, the number pad, or arrows). Watch which way the shooter leans in the run-up, though some sell you a dummy, and a shooter who sees you go early may switch sides.</span></div>
     </div>
   `, [{ label: 'Kick off', run: newMatch }]);
   card.insertAdjacentHTML('beforeend', `<p class="hint">${stats.played ? `Won ${stats.wins} of ${stats.played} shootouts · ` : ''}P to pause · M to mute</p>`);
@@ -584,6 +619,7 @@ function draw() {
   ctx.roundRect ? ctx.roundRect(0, 0, FW, FH, 18) : ctx.rect(0, 0, FW, FH);
   ctx.clip();
   drawPitch();
+  drawStands();
   drawGoalBack();
   const s = G.shot;
   const behind = s && s.after && s.after.outcome === 'goal';
@@ -591,6 +627,8 @@ function draw() {
   drawKeeper();
   drawGoalFront();
   if (!behind) drawBall();
+  drawAimGuide();
+  drawKeyZones();
   drawTrail();
   drawDiveMark();
   drawParticles();
@@ -602,14 +640,14 @@ function draw() {
 
 function drawPitch() {
   // Mown stripes, darker toward the goal.
-  for (let i = 0; i < 12; i++) {
-    const y0 = 90 + i * 50;
+  for (let i = 0; i < 14; i++) {
+    const y0 = -10 + i * 50;
     ctx.fillStyle = i % 2 ? '#22443A' : '#264C40';
     ctx.fillRect(0, y0, FW, 50);
   }
   const g = ctx.createLinearGradient(0, 0, 0, FH);
-  g.addColorStop(0, 'rgba(26,26,46,1)');
-  g.addColorStop(0.16, 'rgba(26,26,46,0.35)');
+  g.addColorStop(0, 'rgba(26,26,46,0.6)');
+  g.addColorStop(0.16, 'rgba(26,26,46,0.3)');
   g.addColorStop(0.5, 'rgba(26,26,46,0)');
   g.addColorStop(1, 'rgba(26,26,46,0.35)');
   ctx.fillStyle = g;
@@ -770,6 +808,84 @@ function drawShooter(k) {
   ctx.beginPath(); ctx.arc(sx + Math.sin(lean) * 10, sy - 10, 9, 0, Math.PI * 2); ctx.fill();
 }
 
+/** Stands behind the goal: rows of dot fans that jump when someone scores. */
+const FANS = [];
+{
+  const cols = ['#C8572E', '#C99A30', '#3A8F72', '#6366F1', '#B85C8A', '#F9FAFB', '#7A5BB0', '#9CA3AF'];
+  for (let row = 0; row < 7; row++) for (let i = 0; i < 34; i++) {
+    FANS.push({ x: 6 + i * 11.6 + (row % 2) * 5.8 + (Math.random() - 0.5) * 2, y: 12 + row * 12.5, c: cols[Math.floor(Math.random() * cols.length)], p: Math.random() * 6, r: 3.4 + Math.random() * 1.2 });
+  }
+}
+function drawStands() {
+  const g = ctx.createLinearGradient(0, 0, 0, 112);
+  g.addColorStop(0, '#15152A'); g.addColorStop(1, '#202038');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, FW, 112);
+  const s = G.shot, cheer = s && s.after && s.after.outcome === 'goal' ? Math.max(0, 1 - (now() - s.after.t) / 1.4) : 0;
+  const t = now();
+  for (const f of FANS) {
+    const jump = cheer * Math.abs(Math.sin(t * 14 + f.p)) * 6;
+    ctx.globalAlpha = 0.45 + 0.2 * Math.sin(f.p) + cheer * 0.3;
+    ctx.fillStyle = f.c;
+    ctx.beginPath(); ctx.arc(f.x, f.y - jump, f.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Advertising boards.
+  ctx.fillStyle = '#2B2E44';
+  ctx.fillRect(0, 100, FW, 14);
+  const words = ['ARCADE', 'SPOT KICK', 'ARCADE', 'SPOT KICK'];
+  ctx.font = '700 8px "Space Grotesk", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  words.forEach((w, i) => { ctx.fillStyle = i % 2 ? 'rgba(201,154,48,0.8)' : 'rgba(249,250,251,0.55)'; ctx.fillText(w, 50 + i * 100, 107.5); });
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(0, 114, FW, 3);
+}
+
+/** While you're shooting: a pulsing ring on the ball and a ghost swipe toward the goal. */
+function drawAimGuide() {
+  if (state !== 'aim' || G.swipe) return;
+  const t = now();
+  const k = (t * 0.9) % 1;
+  ctx.strokeStyle = `rgba(201,154,48,${0.7 * (1 - k)})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(SPOT.x, SPOT.y - 6, 16 + k * 22, 0, Math.PI * 2); ctx.stroke();
+  // Ghost swipe: only for the first few kicks, until it's learned.
+  if (G.you.length >= 2) return;
+  const p = (t * 0.6) % 1;
+  if (p > 0.75) return;
+  const q = p / 0.75, tx = 268, ty = 196;
+  const hx = lerp(SPOT.x, tx, q) + Math.sin(q * Math.PI) * 18, hy = lerp(SPOT.y - 20, ty, q);
+  ctx.strokeStyle = 'rgba(249,250,251,0.35)';
+  ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.setLineDash([2, 8]);
+  ctx.beginPath();
+  for (let i = 0; i <= 20; i++) {
+    const u = q * i / 20;
+    const x = lerp(SPOT.x, tx, u) + Math.sin(u * Math.PI) * 18, y = lerp(SPOT.y - 20, ty, u);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(249,250,251,0.8)';
+  ctx.beginPath(); ctx.arc(hx, hy, 6, 0, Math.PI * 2); ctx.fill();
+}
+
+/** In goal on a keyboard: faint 3×3 dive spots with their keys. */
+function drawKeyZones() {
+  if (!usedKeys || G.turn !== 'cpu' || (state !== 'runup' && state !== 'flight') || !G.keeper || G.keeper.diving) return;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 11px "Space Grotesk", sans-serif';
+  const labels = [['Q', 'W', 'E'], ['A', 'S', 'D'], ['Z', 'X', 'C']];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const [x, y] = toScreen(DIVE_COLS[c], DIVE_ROWS[r]);
+    ctx.fillStyle = 'rgba(26,26,46,0.55)';
+    ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(200,87,46,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = 'rgba(249,250,251,0.85)';
+    ctx.fillText(labels[r][c], x, y + 0.5);
+  }
+}
+
 function drawDiveMark() {
   const m = G.diveMark;
   if (!m) return;
@@ -805,6 +921,13 @@ function drawHUD() {
   if (state === 'menu') return;
   const rows = [['YOU', G.you, C.orange, 26], ['CPU', G.cpu, C.indigo, 50]];
   const n = Math.max(KICKS, G.you.length, G.cpu.length);
+  const pw = n * 18 + 130;
+  ctx.fillStyle = 'rgba(16,16,32,0.88)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(FW / 2 - pw / 2 - 8, 10, pw, 56, 12) : ctx.rect(FW / 2 - pw / 2 - 8, 10, pw, 56);
+  ctx.fill(); ctx.stroke();
   ctx.textBaseline = 'middle';
   for (const [label, kicks, color, y] of rows) {
     ctx.font = '600 10px "Space Grotesk", sans-serif';
@@ -826,7 +949,7 @@ function drawHUD() {
     ctx.textAlign = 'center';
     ctx.font = '600 9px "Space Grotesk", sans-serif';
     ctx.fillStyle = C.yellow;
-    ctx.fillText('SUDDEN DEATH', FW / 2, 70);
+    ctx.fillText('SUDDEN DEATH', FW / 2, 78);
   }
 }
 
@@ -849,13 +972,18 @@ function drawBanner() {
 function drawPrompt() {
   let text = null;
   if (state === 'aim' && !G.swipe) text = 'Swipe from the ball to a spot in the goal';
-  else if (state === 'runup' && !G.keeper.diving) text = 'You’re in goal: tap where the ball is going';
+  else if (state === 'runup' && !G.keeper.diving) text = usedKeys ? 'You’re in goal: press a key to dive' : 'You’re in goal: tap where the ball is going';
   if (!text) return;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '500 13px "Space Grotesk", sans-serif';
-  ctx.fillStyle = 'rgba(249,250,251,0.8)';
-  ctx.fillText(text, FW / 2, FH - 44);
+  ctx.font = '600 12px "Space Grotesk", sans-serif';
+  const w = ctx.measureText(text).width + 28, y = 432;
+  ctx.fillStyle = 'rgba(16,16,32,0.7)';
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(FW / 2 - w / 2, y - 14, w, 28, 14) : ctx.rect(FW / 2 - w / 2, y - 14, w, 28);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(249,250,251,0.92)';
+  ctx.fillText(text, FW / 2, y + 0.5);
 }
 
 // ─────────────────────────────────────────────────
