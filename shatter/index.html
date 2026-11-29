@@ -156,22 +156,25 @@ const FW = 400, FH = 680;
 const HUD_H = 52;                    // top band for score/level/lives
 const PADDLE_Y = FH - 56, PADDLE_H = 12, PADDLE_W = 76;
 const BALL_R = 6;
-const COLS = 32, GRID_ROWS = 32;        // dot grid
-const DOT = 10, PITCH = 12;              // dot diameter, spacing
-const DOT_R = DOT / 2;
-const BRICK_LEFT = (FW - (COLS * PITCH - (PITCH - DOT))) / 2;
+// Dot grid: sized per level in buildLevel() so every picture fills the field.
+let COLS = 16, GRID_ROWS = 16;
+let DOT = 18, PITCH = 22;               // dot diameter, spacing
+let DOT_R = DOT / 2;
+let BRICK_LEFT = 0;
 const BRICK_TOP = HUD_H + 30;
 const SHIELD_Y = FH - 18;
 const MAX_BALLS = 60;
-const LEVEL_COUNT = 30;   // clearing the last level wins the game
+const LEVEL_COUNT = 15;   // clearing the last level wins the game
 
 const C = {
   bg: '#1A1A2E', orange: '#C8572E', yellow: '#C99A30', green: '#3A8F72', indigo: '#6366F1',
   pink: '#B85C8A', purple: '#7A5BB0', muted: '#9CA3AF', white: '#F9FAFB', steel: '#5B6275', teal: '#2FA3A3',
 };
+const GOLD = '#E8C25A';
 const PALETTE = {
   r: C.orange, o: '#E08A3C', y: C.yellow, g: C.green, l: '#7BC47F', b: C.indigo,
-  c: '#4FB3D9', p: C.pink, v: C.purple, w: '#ECEDF2', n: '#8B5A3C', k: '#2B2E44',
+  c: '#4FB3D9', p: C.pink, v: C.purple, w: '#ECEDF2', n: '#8B5A3C', k: '#3D4260',
+  s: '#E8C9A8', e: '#9CA3AF', f: '#D9473A',
 };
 
 const POWERS = {
@@ -246,79 +249,270 @@ function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch 
 // ─────────────────────────────────────────────────
 //  LEVELS
 // ─────────────────────────────────────────────────
-// Hand-designed levels. Every map cell becomes 2 dots side by side, and each dot is its
-// own brick. Each map row (after any blank rows on top) is laid as 2 rows of bricks;
-// in the second copy, 3-hit bricks are 2-hit so dense levels don't drag.
-//   Each row is the LEFT half, 8 bricks wide, mirrored to 16.
-//   lowercase color = 1 hit · UPPERCASE = 2 hits · % = 3 hits · # = steel · * = bomb · . = empty
+// Pixel-art levels: one character is one dot, and every dot is its own brick.
+//   color letter = 1 hit (see PALETTE) · % = gold, 2 hits (then a plain yellow dot)
+//   # = steel (unbreakable) · * = bomb (clears a 5x5 patch, can chain) · . = empty
+// Dots are sized per level so each picture fills the field.
 const LEVELS = [
-  { name: "First Wall", rows: ['........', '........', '........', '.rrrrrrr', '.ooooooo', '.yyyyyyy', '.ggggggg', '.ccccccc'] },
-  { name: "Steps", rows: ['........', '........', '.......y', '......yy', '.....ooo', '....oooo', '...rrrrr', '..rrrrrr', '.ppppppp'] },
-  { name: "Lanes", rows: ['........', '........', '.gg.cc.b', '.gg.cc.b', '.gg.cc.b', '.gg.cc.b', '.gg.cc.b', '.gg.cc.b', '.gg.cc.b'] },
-  { name: "Fuse", rows: ['........', '........', '.ooooooo', '.ooooooo', '.ooo*ooo', '.ooooooo', '.ooooooo', '........', '.yyyyyyy'] },
-  { name: "Heart", pic: true, rows: ['........', '..rrrr..', '.rrwwrr.', '.rwwrrrr', '.rrrrrrr', '.rrrrrrr', '..rrrrrr', '...rrrrr', '....rrrr', '.....rrr', '......rr', '.......r'] },
-  { name: "Windows", rows: ['........', '........', '.vvvvvvv', '.v..v..v', '.v..v..v', '.vvvvvvv', '.v..v..v', '.v..v..v', '.vvvvvvv'] },
-  { name: "Armor", rows: ['........', '........', '.RRRRRRR', '.ooooooo', '.OOOOOOO', '.yyyyyyy', '.YYYYYYY', '.ggggggg'] },
-  { name: "Shelf", rows: ['........', '........', '.ggggggg', '.GGGGGGG', '.ggggggg', '........', '.###..##', '........', '.ccccccc', '.ccccccc'] },
-  { name: "Rocket", pic: true, rows: ['.......w', '......ww', '.....wwb', '.....wbC', '.....wbC', '.....wwb', '.....www', '....Rwww', '...RRwww', '..RRRwww', '.....oyy', '......oy', '.......o'] },
-  { name: "Diamond", rows: ['........', '........', '.......c', '......cc', '.....ccC', '....ccCC', '...ccCC*', '....ccCC', '.....ccC', '......cc', '.......c'] },
-  { name: "Battlements", rows: ['........', '........', '........', '.#.#.#.#', '.wwwwwww', '.WWWWWWW', '.wwwwwww', '.WWWWWWW', '.wwwwwww'] },
-  { name: "Tree", pic: true, rows: ['.......g', '......gg', '.....gg*', '....gggg', '.....ggg', '....gggg', '...gggg*', '....gggg', '...ggggl', '..gggggg', '.......N', '.......N', '......NN'] },
-  { name: "Fortress", rows: ['........', '........', '.ppppppp', '........', '.####...', '.#......', '.#.VVVVV', '.#.V%%%%', '.#.V%%%*', '.#.VVVVV', '.#......', '.##.....'] },
-  { name: "Crown", pic: true, rows: ['........', '.y......', '.yy....y', '.yyy..yy', '.yyyyyyy', '.yyyyyyy', '.y%yyyy%', '.yyyyyyy', '.WWWWWWW', '.WWWWWWW'] },
-  { name: "Teeth", rows: ['........', '........', '.LLLLLLL', '.lllllll', '........', '...##...', '.....##.', '.......#', '........', '.YYYYYYY', '.yyyyyyy'] },
-  { name: "Gem", pic: true, rows: ['...BBBBB', '..Bwcccc', '.Bwccccc', 'Bccccc%c', '.Bcccccc', '..Bccccc', '...Bcccc', '....Bccc', '.....Bcc', '......Bc', '.......B'] },
-  { name: "Cages", rows: ['........', '........', '.ccccccc', '.ccccccc', '........', '.######.', '.#PPPP#.', '.#P%%P#.', '.#PPPP#.', '.##..##.'] },
-  { name: "Apple", pic: true, rows: ['.......#', '......l#', '....lll.', '..Rrrrrr', '.Rwrrrrr', 'Rwrrrrrr', 'Rrrrrrrr', 'Rrrrrrrr', '.Rrrrrrr', '..Rrrrrr', '...Rrr.r'] },
-  { name: "Chain", rows: ['........', '........', '.*%%%%%%', '.%*%%%%%', '.%%*%%%%', '.%%%*%%%', '.%%%%*%%', '.%%%%%*%', '.%%%%%%*'] },
-  { name: "Cat", pic: true, rows: ['.V......', '.Vv.....', '.Vvv....', '.Vvvvvvv', 'Vvvvvvvv', 'Vv%kvvvv', 'Vvkkvvvv', 'Vvvvvvvp', 'Vvvvvvvv', '.Vvvwvvv', '..Vvvvvv', '....Vvvv'] },
-  { name: "Towers", rows: ['........', '........', '.wwwwwww', '.WWWWWWW', '........', '..####..', '..#BB#..', '..#%%#..', '..#BB#..', '..#%%#..', '..#BB#..', '..#..#..'] },
-  { name: "Serpent", rows: ['........', '........', '.ppppppp', '.######.', '.PPPPPPP', '.ppppppp', '...#####', '.ccccccc', '.CCCCCCC', '.######.', '.%%%%%%%'] },
-  { name: "Checker", rows: ['........', '........', '.OOOOOOO', '.%#%#%#%', '.OOOOOOO', '.#%#%#%#', '.OOOOOOO', '.%#%#%#%', '.ooooooo'] },
-  { name: "Funnel", rows: ['........', '........', '.rrrrrrr', '.RRRRRRR', '.%%%%%%%', '........', '...#....', '....#...', '.....#..', '......#.'] },
-  { name: "Bulwark", rows: ['........', '........', '.RRRRRRR', '.RRRRRRR', '.%%%%%%%', '.OOO*OOO', '.OOOO*OO', '.%%%%%%%', '.YYYYYYY', '.YY*YYYY', '.%%%%%%%'] },
-  { name: "Iron Heart", pic: true, rows: ['..####..', '.#RRRR#.', '.RRwwRR#', '.RwwRRRR', '.RRRRRRR', '.RRRRRRR', '..RRRRRR', '...RRRRR', '....RRRR', '.....RRR', '......RR', '.......R'] },
-  { name: "Vault", rows: ['........', '........', '.wwwwwww', '.wwwwwww', '........', '..#####.', '..#.....', '..#.%%%%', '..#.%%**', '..#.%%%%', '..#.....', '..####..'] },
-  { name: "Waves", rows: ['........', '........', '....v%%%', '.v#v%VVV', '.%%%V...', '.VVV....', '..#%%%%b', '.b%BBBB%', '.%B....B', '.B......', '.%%%%c..', '.CCCC%#c', '.....C%%', '......CC'] },
-  { name: "Labyrinth", rows: ['........', '........', '..######', '..#bbbb.', '..#bBBb.', '..#bbbb.', '..##..#.', '..#pppp.', '..#p%%p.', '..#pppp.', '..#..##.'] },
-  { name: "Citadel", rows: ['........', '........', '.wwwwwww', '.%%%%%%%', '.vvvvvvv', '........', '.##.####', '.#......', '.#.PPPP.', '.#.P%%P*', '.#.PPPP.', '.#......', '.###..##', '........', '.%%%%%%%', '.RRRRRRR'] },
+  { name: "Heart", rows: [
+    ".rrrr......rrrr.",
+    "rrrrrr....rrrrrr",
+    "rwwrrrr..rrrrwwr",
+    "rwrrrrrrrrrrrrwr",
+    "rrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrr",
+    ".rrrrrrrrrrrrrr.",
+    "..rrrrrrrrrrrr..",
+    "...rrrrrrrrrr...",
+    "....rrrrrrrr....",
+    ".....rrrrrr.....",
+    "......rrrr......",
+    ".......rr.......",
+  ]},
+  { name: "Smiley", rows: [
+    "....yyyyyyyy....",
+    "..yyyyyyyyyyyy..",
+    ".yyyyyyyyyyyyyy.",
+    ".yyyyyyyyyyyyyy.",
+    "yyykkyyyyyykkyyy",
+    "yyykkyyyyyykkyyy",
+    "yyyyyyyyyyyyyyyy",
+    "ykyyyyyyyyyyyyky",
+    "yykyyyyyyyyyykyy",
+    ".yykkkkkkkkkkyy.",
+    ".yyyyyyyyyyyyyy.",
+    "..yyyyyyyyyyyy..",
+    "....yyyyyyyy....",
+  ]},
+  { name: "Fish", rows: [
+    "......cccccc..........",
+    "....cccccccccc.....cc.",
+    "..cccwkcbcccbcc...ccc.",
+    ".ccccwwcbcccbccc.cccc.",
+    "ccccccccbcccbcccccccc.",
+    ".cccccccbcccbccc.cccc.",
+    "..ccccccbcccbcc...ccc.",
+    "....cccccccccc.....cc.",
+    "......cccccc..........",
+  ]},
+  { name: "Cherries", rows: [
+    "..........gg....",
+    ".........ggl....",
+    "........g.l.....",
+    ".......g...l....",
+    "......g.....l...",
+    ".....g.......l..",
+    "...ffff....ffff.",
+    "..ffffff..ffffff",
+    "..fwffff..fwffff",
+    "..ffffff..ffffff",
+    "..ffffff..ffffff",
+    "...ffff....ffff.",
+  ]},
+  { name: "Cat", rows: [
+    ".o..............o.",
+    ".oo............oo.",
+    ".ooo..........ooo.",
+    ".oooooooooooooooo.",
+    ".oooooooooooooooo.",
+    ".oooggooooooggooo.",
+    ".ooogkooooookgooo.",
+    ".oooooooooooooooo.",
+    ".ooooooppppoooooo.",
+    "..w.oooooooooo.w..",
+    "..wwooooooooooww..",
+    "...oooooooooooo...",
+    "....oooooooooo....",
+  ]},
+  { name: "Butterfly", rows: [
+    "vvv.....kk.....vvv",
+    "vvvv...k..k...vvvv",
+    ".vppvv..kk..vvppv.",
+    ".vp%pvv.kk.vvp%pv.",
+    ".vpppvvvkkvvvpppv.",
+    "..vvvvvvkkvvvvvv..",
+    "...vvvvvkkvvvvv...",
+    "...vbbvvkkvvbbv...",
+    "..vbbbvvkkvvbbbv..",
+    "..vb%bvvkkvvb%bv..",
+    "...vbbv.kk.vbbv...",
+    "....vv......vv....",
+  ]},
+  { name: "Toadstool", rows: [
+    ".....ffffff.....",
+    "...ffffffffff...",
+    "..ffwwffffwwff..",
+    ".fffwwffffwwfff.",
+    ".ffffffwwffffff.",
+    "fwwffffffffffwwf",
+    "fwwffffffffffwwf",
+    "ffffffffffffffff",
+    "...ssssssssss...",
+    "...ssksssskss...",
+    "...ssksssskss...",
+    "...ssssssssss...",
+    "....ssssssss....",
+  ]},
+  { name: "Ghost", rows: [
+    ".....wwwwww.....",
+    "...wwwwwwwwww...",
+    "..wwwwwwwwwwww..",
+    ".wwwwwwwwwwwwww.",
+    ".wwbbwwwwwwbbww.",
+    ".wwbkwwwwwwkbww.",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwppwwppwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "ww.www.ww.www.ww",
+    "w...w......w...w",
+  ]},
+  { name: "Owl", rows: [
+    ".n............n.",
+    ".nn..........nn.",
+    ".nnnnnnnnnnnnnn.",
+    "nnnnnnnnnnnnnnnn",
+    "nwwwwnnnnnnwwwwn",
+    "ww**wwnnnnww**ww",
+    "ww**wwnnnnww**ww",
+    "nwwwwnyyyynwwwwn",
+    "nnnnnnyyyynnnnnn",
+    "nssssnnnnnnssssn",
+    "nssssssnnssssssn",
+    "nsnssnssssnssnsn",
+    "nssssssnnssssssn",
+    ".nssssssssssssn.",
+    "..nnnnnnnnnnnn..",
+    "...o..o..o..o...",
+  ]},
+  { name: "Frog", rows: [
+    "..ggg......ggg..",
+    ".gwwkg....gkwwg.",
+    ".gwkkggggggkkwg.",
+    ".gggggggggggggg.",
+    "gggggggggggggggg",
+    "gllggggggggggllg",
+    "ggrrrrrrrrrrrrgg",
+    ".gggggggggggggg.",
+    ".llllllllllllll.",
+    "gglllll..lllllgg",
+    "gg.ll*....*ll.gg",
+    "ggg..........ggg",
+  ]},
+  { name: "Robot", rows: [
+    ".......rr.......",
+    ".......ee.......",
+    "...eeeeeeeeee...",
+    "..eeeeeeeeeeee..",
+    "..ecceeeeeecce..",
+    "..ec*eeeeee*ce..",
+    "..eeeeeeeeeeee..",
+    "..eekkkkkkkkee..",
+    "...eeeeeeeeee...",
+    ".##############.",
+    "e#bbbbbbbbbbbb#e",
+    "e#bbybbbbbbybb#e",
+    "e#bbbbbbbbbbbb#e",
+    ".##############.",
+    "...e..eeee..e...",
+    "..ee..eeee..ee..",
+  ]},
+  { name: "Crown", rows: [
+    ".y.....yy.....y.",
+    ".yy...yyyy...yy.",
+    ".yyy.yyyyyy.yyy.",
+    ".yyyyyyyyyyyyyy.",
+    ".yfyyybyybyyyfy.",
+    ".yyyyyyyyyyyyyy.",
+    ".%yy%yy%%yy%yy%.",
+    ".yyyyyyyyyyyyyy.",
+    ".oooooooooooooo.",
+    "................",
+    "################",
+  ]},
+  { name: "Skull", rows: [
+    "....wwwwwwww....",
+    "..wwwwwwwwwwww..",
+    ".wwwwwwwwwwwwww.",
+    "wwwwwwwwwwwwwwww",
+    "ww***wwwwww***ww",
+    "w*****wwww*****w",
+    "ww***wwwwww***ww",
+    "wwwwwwkwwkwwwwww",
+    ".wwwwkkwwkkwwww.",
+    "..wwwwwwwwwwww..",
+    "..w.w.w..w.w.w..",
+    "..wwwwwwwwwwww..",
+    "##............##",
+    ".##..........##.",
+  ]},
+  { name: "Castle", rows: [
+    "#.#..........#.#",
+    "###..........###",
+    "#v#..b.bb.b..#v#",
+    "###..bbbbbb..###",
+    "#v#..bbbbbb..#v#",
+    "#####bwbbwb#####",
+    "#vvvvbbbbbbvvvv#",
+    "#v%vvbbbbbbvv%v#",
+    "#vvvvbbbbbbvvvv#",
+    "#vvvvb*bb*bvvvv#",
+    "#vv###kkkk###vv#",
+    "#vv#.kkkkkk.#vv#",
+    "################",
+  ]},
+  { name: "Trophy", rows: [
+    "..%%%%%%%%%%%%..",
+    ".yyyyyyyyyyyyyy.",
+    "y.yyyyyyyyyyyy.y",
+    "y.ywyyyyyyyywy.y",
+    "y.yyyyyyyyyyyy.y",
+    ".yyyyyyyyyyyyyy.",
+    "..yyyy%yy%yyyy..",
+    "...yyyyyyyyyy...",
+    ".....yyyyyy.....",
+    "......yyyy......",
+    "......yyyy......",
+    ".....*yyyy*.....",
+    "...nnnnnnnnnn...",
+    "...nwwnnnnwwn...",
+    "..############..",
+  ]},
 ];
 
 const TIERS = [
-  { name: 'Easy',   from: 1,  to: 6,  color: C.green },
-  { name: 'Medium', from: 7,  to: 12, color: C.yellow },
-  { name: 'Hard',   from: 13, to: 20, color: C.orange },
-  { name: 'Expert', from: 21, to: 30, color: C.pink },
+  { name: 'Easy',   from: 1,  to: 4,  color: C.green },
+  { name: 'Medium', from: 5,  to: 8,  color: C.yellow },
+  { name: 'Hard',   from: 9,  to: 12, color: C.orange },
+  { name: 'Expert', from: 13, to: 15, color: C.pink },
 ];
 
-/** Builds a level's bricks (and the dot grid the ball collides with) from its map. */
+/** Builds a level's dots (and the grid the ball collides with) from its picture, and
+ *  sets the dot size and grid placement for that picture. */
 function buildLevel(level) {
   const def = LEVELS[level - 1];
-  const tall = 1;
+  const w = Math.max(...def.rows.map(r => r.length));
+  COLS = w; GRID_ROWS = def.rows.length;
+  PITCH = Math.max(12, Math.min(22, Math.floor((FW - 24) / w), Math.floor((FH * 0.52) / GRID_ROWS)));
+  DOT = Math.round(PITCH * 0.84);
+  DOT_R = DOT / 2;
+  BRICK_LEFT = (FW - (COLS * PITCH - (PITCH - DOT))) / 2;
   const grid = new Array(COLS * GRID_ROWS).fill(null);
   const bricks = [];
-  let lead = 0;
-  while (lead < def.rows.length && !/[^.]/.test(def.rows[lead])) lead++;
-  const rows = def.rows.slice(0, lead);
-  for (const half of def.rows.slice(lead)) rows.push(half, half.replace(/%/g, 'Y'));
-  rows.forEach((half, r) => {
-    const row = half + [...half].reverse().join('');
-    [...row].forEach((ch, c) => {
+  def.rows.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
       if (ch === '.') return;
       const kind = ch === '#' ? 'steel' : ch === '*' ? 'bomb' : 'normal';
-      const hp = ch === '%' ? 3 : /[A-Z]/.test(ch) ? 2 : 1;
-      const color = kind === 'steel' ? C.steel : kind === 'bomb' ? C.pink : ch === '%' ? C.yellow : PALETTE[ch.toLowerCase()];
-      // Each map cell is two dots, and every dot is its own brick: hit it, pop it.
-      for (let dy = 0; dy < tall; dy++) for (let dx = 0; dx < 2; dx++) {
-        const x = c * 2 + dx, y = r * tall + dy;
-        if (y >= GRID_ROWS) continue;
-        const g = { kind, hp, max: hp, flash: 0, color, dots: [], phase: Math.random() * 6 };
-        const d = { g, c: x, r: y, cx: BRICK_LEFT + x * PITCH + DOT / 2, cy: BRICK_TOP + y * PITCH + DOT / 2 };
-        grid[y * COLS + x] = d;
-        g.dots.push(d);
-        g.x0 = g.x1 = g.cx = d.cx; g.y0 = g.y1 = g.cy = d.cy;
-        bricks.push(g);
-      }
+      const hp = ch === '%' ? 2 : 1;
+      const color = kind === 'steel' ? C.steel : kind === 'bomb' ? C.pink : ch === '%' ? GOLD : PALETTE[ch];
+      const g = { kind, hp, max: hp, flash: 0, color, dots: [], phase: Math.random() * 6 };
+      const d = { g, c: x, r: y, cx: BRICK_LEFT + x * PITCH + DOT / 2, cy: BRICK_TOP + y * PITCH + DOT / 2 };
+      grid[y * COLS + x] = d;
+      g.dots.push(d);
+      g.x0 = g.x1 = g.cx = d.cx; g.y0 = g.y1 = g.cy = d.cy;
+      bricks.push(g);
     });
   });
   return { bricks, grid, alive: bricks.filter(b => b.kind !== 'steel').length, name: def.name };
@@ -513,7 +707,13 @@ function hitBrick(br, fire) {
   if (br.kind === 'steel') { br.flash = 1; sfx.steel(); return; }
   br.hp = fire ? 0 : br.hp - 1;
   br.flash = 1;
-  if (br.hp > 0) { sfx.brick(G.combo); return; }
+  if (br.hp > 0) {
+    // Gold loses its shine and becomes a plain yellow dot.
+    br.color = C.yellow;
+    burst(br.cx, br.cy, GOLD, 5);
+    sfx.steel();
+    return;
+  }
 
   // Popped: take all its dots off the grid.
   for (const d of br.dots) G.grid[d.r * COLS + d.c] = null;
@@ -867,7 +1067,7 @@ function shade(hex, k) {
   return `rgb(${n.map(v => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k))).join(',')})`;
 }
 function dotSprite(color, hp, kind) {
-  const key = `${color}|${hp}|${kind}`;
+  const key = `${color}|${hp}|${kind}|${DOT_R}`;
   let cv = dotSprites.get(key);
   if (cv) return cv;
   const size = (DOT_R + SPRITE_PAD) * 2;
@@ -893,12 +1093,14 @@ function dotSprite(color, hp, kind) {
   g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.fill();
   g.fillStyle = 'rgba(255,255,255,0.55)';
   g.beginPath(); g.ellipse(c - r * 0.35, c - r * 0.42, r * 0.3, r * 0.2, -0.6, 0, Math.PI * 2); g.fill();
-  if (hp >= 2 && kind === 'normal') {
-    // Tough dots carry a bright core ring: white for 2 hits left, gold with a dot for 3.
-    g.strokeStyle = hp >= 3 ? '#FBE3A6' : 'rgba(249,250,251,0.65)';
-    g.lineWidth = 1.2;
-    g.beginPath(); g.arc(c, c, r * 0.5, 0, Math.PI * 2); g.stroke();
-    if (hp >= 3) { g.fillStyle = '#FBE3A6'; g.beginPath(); g.arc(c, c, r * 0.18, 0, Math.PI * 2); g.fill(); }
+  if (hp >= 2) {
+    // Gold: a four-point sparkle. One hit knocks it off, leaving a plain yellow dot.
+    g.fillStyle = '#FFF6D6';
+    g.beginPath();
+    const q = r * 0.62, t = r * 0.14;
+    g.moveTo(c, c - q); g.lineTo(c + t, c - t); g.lineTo(c + q, c); g.lineTo(c + t, c + t);
+    g.lineTo(c, c + q); g.lineTo(c - t, c + t); g.lineTo(c - q, c); g.lineTo(c - t, c - t);
+    g.closePath(); g.fill();
   }
   if (kind === 'bomb') {
     g.fillStyle = '#1A1A2E';
