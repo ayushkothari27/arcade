@@ -18,5 +18,8 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 | **Stack** | `stack/` | Tap to drop sliding blocks on a tower; overhang is sliced off, perfect streaks grow it back |
 | **Lumen** | `lumen/` | Light puzzle: place and turn mirrors and splitters to light every bulb, 16 solver-checked levels |
 | **Putt** | `putt/` | Nine-hole minigolf: pull back to putt past walls, sand, water, slopes, bumpers and a sliding gate |
+| **Tether** | `tether/` | Rope-swing cave runner: hold to grab the next anchor, let go to fly; moving and crumbling anchors |
+| **Sonar** | `sonar/` | Deduction puzzle: pings read how many rings away the nearest sub is; every board has exactly one answer |
+| **Shift** | `shift/` | Three-floor runner: switch floors to dodge blocks, walls, blinking gates and movers; close calls build a combo |
 
 Design pillars for each game, and the rules they all follow, are in [DESIGN.md](DESIGN.md).

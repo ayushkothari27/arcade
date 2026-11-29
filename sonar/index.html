@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Sonar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+
+    #tray {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(18px, env(safe-area-inset-bottom, 0px));
+      display: none; gap: 8px; z-index: 5; align-items: center;
+    }
+    body.playing #tray { display: flex; }
+    .seg { display: flex; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); }
+    .seg button, .tool {
+      font: inherit; color: var(--muted); cursor: pointer; background: none; border: none;
+      padding: 10px 16px; font-size: 0.85rem; font-weight: 600;
+    }
+    .seg button.on { color: var(--text); background: rgba(94,200,229,0.16); }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .tool { border: 1px solid var(--border); background: var(--surface); border-radius: 14px; font-weight: 500; }
+    .tool:hover, .seg button:hover { color: var(--text); }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--cyan); border-radius: 50%; filter: blur(80px); opacity: 0.22; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--cyan); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(94,200,229,0.6); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.78rem; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--cyan);
+      color: #1A1A2E; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .demo { display: flex; justify-content: center; margin: -0.3rem 0 1rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tray">
+  <div class="seg">
+    <button id="m-ping" class="on" title="Ping (tap)">Ping</button>
+    <button id="m-mark" title="Mark as empty (X or right-click)">Mark</button>
+  </div>
+  <button class="tool" id="t-menu" title="Menu (Esc)">Menu</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  RULES
+//  A ping on an empty cell reads how many rings away the nearest sub is: 1 means a sub
+//  is in the 8 cells around it, 2 the ring outside that, and so on (Chebyshev distance).
+//  A ping on a sub finds it. Some readings are given; together they pin down exactly
+//  one layout, which the solver below checks for every board.
+// ─────────────────────────────────────────────────
+const MODES = [
+  { id: 'shallow', name: 'Shallow', n: 6, subs: 3, spare: 3, minimise: 4 },
+  { id: 'deep',    name: 'Deep',    n: 7, subs: 4, spare: 2, minimise: 99 },
+  { id: 'abyss',   name: 'Abyss',   n: 8, subs: 5, spare: 1, minimise: 99 },
+];
+
+// ─────────────────────────────────────────────────
+//  LOGIC (no drawing or DOM here)
+// ─────────────────────────────────────────────────
+function cheb(n, a, b) {
+  return Math.max(Math.abs((a % n) - (b % n)), Math.abs(Math.floor(a / n) - Math.floor(b / n)));
+}
+function reading(n, subs, i) {
+  let d = Infinity;
+  for (const s of subs) d = Math.min(d, cheb(n, i, s));
+  return d;
+}
+function choose(a, k) {
+  if (k < 0 || k > a) return 0;
+  let r = 1;
+  for (let i = 0; i < k; i++) r = r * (a - i) / (i + 1);
+  return Math.round(r);
+}
+// How many layouts of `count` subs fit every reading? Stops counting at `limit`.
+// Each reading d at cell c says: no sub closer than d, and at least one at exactly d.
+function countLayouts(n, count, clues, limit = 2) {
+  const N = n * n;
+  const blocked = new Uint8Array(N);
+  for (const c of clues) blocked[c.i] = 1;
+  for (let i = 0; i < N; i++) {
+    if (blocked[i]) continue;
+    for (const c of clues) if (cheb(n, i, c.i) < c.d) { blocked[i] = 1; break; }
+  }
+  const cand = [];
+  for (let i = 0; i < N; i++) if (!blocked[i]) cand.push(i);
+  const rings = clues.map(c => cand.filter(i => cheb(n, i, c.i) === c.d));
+  if (rings.some(r => r.length === 0)) return 0;
+
+  const chosen = new Uint8Array(N), excl = new Uint8Array(N);
+  let total = 0;
+  (function rec(k) {
+    if (total >= limit) return;
+    // Branch on the unsatisfied ring with the fewest options; to count each layout once,
+    // branch on which of its cells is the first one used and rule out the ones before.
+    let best = null;
+    for (const r of rings) {
+      if (r.some(i => chosen[i])) continue;
+      const avail = r.filter(i => !excl[i]);
+      if (avail.length === 0) return;
+      if (!best || avail.length < best.length) best = avail;
+    }
+    if (!best) {
+      let free = 0;
+      for (const i of cand) if (!chosen[i] && !excl[i]) free++;
+      total += choose(free, k);
+      return;
+    }
+    if (k === 0) return;
+    const ruled = [];
+    for (const i of best) {
+      chosen[i] = 1; rec(k - 1); chosen[i] = 0;
+      excl[i] = 1; ruled.push(i);
+      if (total >= limit) break;
+    }
+    for (const i of ruled) excl[i] = 0;
+  })(count);
+  return Math.min(total, limit);
+}
+
+function shuffle(a, rnd) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+// Hide the subs, then give readings one at a time until only one layout fits. Harder
+// modes then take away readings that aren't needed.
+function generate(mode, rnd = Math.random) {
+  const { n, subs: S } = mode, N = n * n;
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const cells = shuffle([...Array(N).keys()], rnd);
+    const subs = cells.slice(0, S);
+    const others = cells.slice(S);
+    const clues = [];
+    for (const i of others) {
+      clues.push({ i, d: reading(n, subs, i) });
+      if (countLayouts(n, S, clues) === 1) break;
+    }
+    if (countLayouts(n, S, clues) !== 1) continue;
+    let removed = 0;
+    for (const c of shuffle(clues.slice(), rnd)) {
+      if (removed >= mode.minimise) break;
+      const rest = clues.filter(x => x !== c);
+      if (countLayouts(n, S, rest) === 1) { clues.splice(clues.indexOf(c), 1); removed++; }
+    }
+    // Too many readings make a board that solves itself; too few on a small grid is fine.
+    if (clues.length > Math.ceil(N * 0.3)) continue;
+    return { n, subs: subs.sort((a, b) => a - b), clues };
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────────
+//  SCREEN
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+let L = { x: 0, y: 0, cs: 40 };
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  layout();
+}
+function layout() {
+  if (!B) return;
+  const n = B.n;
+  const top = 118, bottom = 90;
+  const cs = Math.floor(Math.min((W - 28) / n, (H - top - bottom) / n, 64));
+  L = { cs, x: Math.round((W - cs * n) / 2), y: Math.round(top + (H - top - bottom - cs * n) / 2) };
+}
+window.addEventListener('resize', resize);
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'sine', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  // One echo per ring: you can hear the distance.
+  ping: d => { tone(1320, 0.25, { vol: 0.07 }); for (let k = 1; k <= Math.min(d, 7); k++) tone(1320 * Math.pow(0.9, k), 0.18, { vol: 0.05 * Math.pow(0.78, k), delay: k * 0.09 }); },
+  hit:  () => { tone(140, 0.5, { type: 'sawtooth', vol: 0.07, to: 50 }); tone(880, 0.12, { type: 'triangle', vol: 0.06 }); tone(1320, 0.2, { type: 'triangle', vol: 0.05, delay: 0.08 }); },
+  mark: () => tone(520, 0.05, { type: 'triangle', vol: 0.04 }),
+  no:   () => tone(180, 0.12, { type: 'square', vol: 0.04 }),
+  win:  () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.07, delay: i * 0.1 })),
+  lose: () => tone(330, 0.7, { type: 'triangle', vol: 0.07, to: 110 }),
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let stats = load('sonar-stats', {});   // { mode: { cleared, perfect, streak, bestStreak } }
+const statFor = id => stats[id] || (stats[id] = { cleared: 0, perfect: 0, streak: 0, bestStreak: 0 });
+
+// ─────────────────────────────────────────────────
+//  GAME STATE
+// ─────────────────────────────────────────────────
+let state = 'menu';     // menu | playing | paused | over
+let mode = MODES[0];
+let B = null;           // { n, subs, clues }
+let cells = [];         // per cell: null | { d, given } | { sub: true } ; marks separate
+let marks = [];
+let pings = 0, found = 0, used = 0;
+let sel = -1;           // reading whose ring is highlighted
+let cursor = -1;        // keyboard cursor
+let tool = 'ping';
+let fx = [];            // ping ripples
+let ended = null;       // 'win' | 'lose'
+
+function startBoard(m) {
+  mode = m;
+  B = generate(mode);
+  const N = B.n * B.n;
+  cells = Array(N).fill(null);
+  marks = Array(N).fill(false);
+  for (const c of B.clues) cells[c.i] = { d: c.d, given: true };
+  pings = mode.subs + mode.spare; found = 0; used = 0;
+  sel = -1; cursor = -1; fx = []; ended = null;
+  setTool('ping');
+  layout();
+  state = 'playing';
+  document.body.classList.add('playing');
+  hideCard();
+  // The first ripple shows what a reading means.
+  const c = B.clues[0];
+  fx.push({ i: c.i, d: c.d, t: 0, hit: false });
+}
+
+function ping(i) {
+  if (state !== 'playing' || ended) return;
+  const c = cells[i];
+  if (c && c.d !== undefined) { sel = sel === i ? -1 : i; return; }   // tap a reading to see its ring
+  if (c) return;
+  if (marks[i]) { sfx.no(); return; }                                  // unmark first
+  pings--; used++;
+  if (B.subs.includes(i)) {
+    cells[i] = { sub: true };
+    found++;
+    sfx.hit();
+    fx.push({ i, d: 1, t: 0, hit: true });
+  } else {
+    const d = reading(B.n, B.subs, i);
+    cells[i] = { d, given: false };
+    sfx.ping(d);
+    fx.push({ i, d, t: 0, hit: false });
+    sel = i;
+  }
+  if (found === mode.subs) finish('win');
+  else if (pings === 0) finish('lose');
+}
+
+function mark(i) {
+  if (state !== 'playing' || ended || cells[i]) return;
+  marks[i] = !marks[i];
+  sfx.mark();
+}
+
+function finish(result) {
+  ended = result;
+  const st = statFor(mode.id);
+  if (result === 'win') {
+    st.cleared++; st.streak++;
+    st.bestStreak = Math.max(st.bestStreak, st.streak);
+    if (used === mode.subs) st.perfect++;
+    setTimeout(sfx.win, 350);
+  } else {
+    st.streak = 0;
+    setTimeout(sfx.lose, 250);
+  }
+  save('sonar-stats', stats);
+  setTimeout(() => { if (ended === result && state === 'playing') showEnd(); }, result === 'win' ? 1300 : 1800);
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function drawSub(cx, cy, s, color) {
+  ctx.fillStyle = color;
+  rrect(cx - s * 0.36, cy - s * 0.1, s * 0.72, s * 0.26, s * 0.13); ctx.fill();
+  rrect(cx - s * 0.08, cy - s * 0.26, s * 0.2, s * 0.2, s * 0.04); ctx.fill();
+  ctx.fillRect(cx + s * 0.02, cy - s * 0.34, s * 0.04, s * 0.1);
+}
+
+function draw(dt) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!B) return;
+  const { n } = B, { x: gx, y: gy, cs } = L;
+  const pad = Math.max(2, cs * 0.06);
+  const at = i => [gx + (i % n) * cs, gy + Math.floor(i / n) * cs];
+  const selC = sel >= 0 ? cells[sel] : null;
+
+  // Soft sea glow.
+  const rg = ctx.createRadialGradient(W / 2, gy + cs * n / 2, 10, W / 2, gy + cs * n / 2, cs * n);
+  rg.addColorStop(0, 'rgba(94,200,229,0.08)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+
+  for (let i = 0; i < n * n; i++) {
+    const [x, y] = at(i);
+    const c = cells[i];
+    let fill = 'rgba(255,255,255,0.05)';
+    if (c && c.sub) fill = 'rgba(200,87,46,0.22)';
+    else if (c) fill = c.given ? 'rgba(99,102,241,0.2)' : 'rgba(94,200,229,0.14)';
+    if (selC && !c) {
+      const d = cheb(n, i, sel);
+      if (d < selC.d) fill = 'rgba(0,0,0,0.25)';              // too close: can't hold a sub
+      else if (d === selC.d) fill = 'rgba(94,200,229,0.13)';  // at least one sub on this ring
+    }
+    ctx.fillStyle = fill;
+    rrect(x + pad, y + pad, cs - pad * 2, cs - pad * 2, cs * 0.14); ctx.fill();
+    if (selC && !c && cheb(n, i, sel) === selC.d) {
+      ctx.strokeStyle = 'rgba(94,200,229,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    const cx = x + cs / 2, cy = y + cs / 2;
+    if (c && c.sub) drawSub(cx, cy + cs * 0.04, cs, '#E0703D');
+    else if (c) {
+      ctx.fillStyle = c.given ? '#C7C9F9' : '#BDEBF7';
+      ctx.font = `700 ${Math.round(cs * 0.42)}px "Fraunces", Georgia, serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(c.d), cx, cy + cs * 0.02);
+      if (i === sel) { ctx.strokeStyle = '#5EC8E5'; ctx.lineWidth = 2; rrect(x + pad, y + pad, cs - pad * 2, cs - pad * 2, cs * 0.14); ctx.stroke(); }
+    } else if (marks[i]) {
+      ctx.strokeStyle = 'rgba(156,163,175,0.6)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      const k = cs * 0.16;
+      ctx.beginPath(); ctx.moveTo(cx - k, cy - k); ctx.lineTo(cx + k, cy + k); ctx.moveTo(cx + k, cy - k); ctx.lineTo(cx - k, cy + k); ctx.stroke();
+    } else if (ended === 'lose' && B.subs.includes(i)) {
+      drawSub(cx, cy + cs * 0.04, cs, 'rgba(224,112,61,0.45)');
+    }
+    if (i === cursor && state === 'playing') {
+      ctx.strokeStyle = '#E8C25A'; ctx.lineWidth = 2;
+      rrect(x + 1, y + 1, cs - 2, cs - 2, cs * 0.16); ctx.stroke();
+    }
+  }
+
+  // Ripples: a square ring grows out to the reading.
+  for (const f of fx) {
+    f.t += dt;
+    const [x, y] = at(f.i);
+    const reach = f.hit ? 1.2 : f.d + 0.5;
+    const k = Math.min(1, f.t / (0.18 * reach + 0.2));
+    const r = cs * (0.5 + (reach - 0.5) * k);
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = f.hit ? '#E0703D' : '#5EC8E5'; ctx.lineWidth = 3;
+    rrect(x + cs / 2 - r, y + cs / 2 - r, r * 2, r * 2, cs * 0.2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  fx = fx.filter(f => f.t < 0.18 * (f.hit ? 1.2 : f.d + 0.5) + 0.2);
+
+  // HUD: subs found, pings left.
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const hy = Math.max(gy - 58, 50);
+  ctx.font = '500 11px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.85)';
+  ctx.fillText(`${mode.name.toUpperCase()} · SUBS ${found}/${mode.subs}`, W / 2, hy);
+  const total = mode.subs + mode.spare, r = 6, gap = 18;
+  const x0 = W / 2 - (total - 1) * gap / 2;
+  for (let k = 0; k < total; k++) {
+    ctx.beginPath(); ctx.arc(x0 + k * gap, hy + 20, r, 0, Math.PI * 2);
+    if (k < pings) { ctx.fillStyle = k >= mode.subs ? '#E8C25A' : '#5EC8E5'; ctx.fill(); }
+    else { ctx.strokeStyle = 'rgba(156,163,175,0.4)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+  }
+  ctx.fillStyle = 'rgba(156,163,175,0.7)';
+  ctx.fillText(pings > mode.subs - found ? `${pings} PINGS · ${pings - (mode.subs - found)} SPARE` : `${pings} PINGS · NO SPARES`, W / 2, hy + 44);
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = [], hint) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '') +
+    (hint ? `<p class="hint">${hint}</p>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+// A tiny worked example: a 1 means a sub is in the ring around it.
+const EXAMPLE = `<svg width="132" height="78" viewBox="0 0 132 78" aria-hidden="true">
+  ${[0,1,2,3,4,5].map(c => [0,1,2].map(r => {
+    const ring = Math.max(Math.abs(c - 2), Math.abs(r - 1)) === 1;
+    return `<rect x="${c * 22 + 1}" y="${r * 26 + 1}" width="20" height="24" rx="4" fill="${c === 2 && r === 1 ? 'rgba(94,200,229,0.18)' : ring ? 'rgba(94,200,229,0.1)' : 'rgba(255,255,255,0.05)'}" ${ring ? 'stroke="rgba(94,200,229,0.5)"' : ''}/>`;
+  }).join('')).join('')}
+  <text x="55" y="45" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="#BDEBF7">1</text>
+  <rect x="73" y="10" width="14" height="5" rx="2.5" fill="#E0703D"/><rect x="78" y="6" width="4" height="5" rx="1" fill="#E0703D"/>
+</svg>`;
+
+function showMenu() {
+  state = 'menu';
+  ended = null;
+  document.body.classList.remove('playing');
+  showCard(`
+    <h1>So<em>nar</em></h1>
+    <p class="sub">Find every hidden sub. Each ping tells you how many rings away the nearest sub is. A ping on a sub finds it. The readings always point to one answer.</p>
+    <div class="demo">${EXAMPLE}</div>
+    <div class="modes">${MODES.map((m, i) => {
+      const s = statFor(m.id);
+      return `<button class="mode" data-m="${i}"><span><b>${m.name}</b><small>${m.n}×${m.n} · ${m.subs} subs · ${m.spare} spare ${m.spare === 1 ? 'ping' : 'pings'}</small></span><span>${s.cleared ? `${s.cleared} cleared` : ''}</span></button>`;
+    }).join('')}</div>
+  `, [], 'Ping: tap or Space · Mark empty: right-click, long-press or X · Arrows move · Mute: M');
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startBoard(MODES[+el.dataset.m]); }));
+}
+
+function showEnd() {
+  state = 'over';
+  const st = statFor(mode.id);
+  const win = ended === 'win';
+  const perfect = win && used === mode.subs;
+  showCard(`
+    ${perfect ? '<div class="new">PERFECT · NO WASTED PINGS</div>' : ''}
+    <h1>${win ? 'All <em>found</em>' : 'Out of <em>pings</em>'}</h1>
+    <p class="sub">${win ? `${mode.subs} subs in ${used} pings.` : `${found} of ${mode.subs} subs found. The rest are shown on the board.`}</p>
+    <div class="lines">
+      <div><span>Cleared (${mode.name})</span><span>${st.cleared}</span></div>
+      <div><span>Perfect boards</span><span>${st.perfect}</span></div>
+      <div><span>Streak · best</span><span>${st.streak} · ${st.bestStreak}</span></div>
+    </div>
+  `, [
+    { label: 'Next board', run: () => startBoard(mode) },
+    { label: win ? 'Menu' : 'See board', ghost: true, run: win ? showMenu : peek },
+  ], 'Space for the next board');
+}
+// After a loss, look at where the subs were.
+function peek() { state = 'playing'; hideCard(); }
+
+function pause() {
+  if (state !== 'playing' || ended) return;
+  state = 'paused';
+  showCard(`<h1>Paused</h1><p class="sub">${mode.name} · ${found}/${mode.subs} subs · ${pings} pings left</p>`, [
+    { label: 'Resume', run: resume },
+    { label: 'New board', ghost: true, run: () => { statFor(mode.id).streak = 0; save('sonar-stats', stats); startBoard(mode); } },
+    { label: 'Menu', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function setTool(t) {
+  tool = t;
+  document.getElementById('m-ping').classList.toggle('on', t === 'ping');
+  document.getElementById('m-mark').classList.toggle('on', t === 'mark');
+}
+document.getElementById('m-ping').addEventListener('click', () => setTool('ping'));
+document.getElementById('m-mark').addEventListener('click', () => setTool('mark'));
+document.getElementById('t-menu').addEventListener('click', () => { if (ended) showEnd(); else pause(); });
+
+function cellAt(e) {
+  const n = B ? B.n : 0;
+  const c = Math.floor((e.clientX - L.x) / L.cs), r = Math.floor((e.clientY - L.y) / L.cs);
+  return c >= 0 && r >= 0 && c < n && r < n ? r * n + c : -1;
+}
+let press = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'playing') return;
+  if (ended) { showEnd(); return; }
+  const i = cellAt(e);
+  if (i < 0) { sel = -1; return; }
+  cursor = -1;
+  if (e.button === 2) { mark(i); return; }
+  // Long-press marks on touch.
+  press = { i, done: false, timer: setTimeout(() => { if (press) { press.done = true; mark(i); } }, 380) };
+});
+window.addEventListener('pointerup', () => {
+  if (!press) return;
+  clearTimeout(press.timer);
+  if (!press.done) tool === 'mark' && !(cells[press.i]) ? mark(press.i) : ping(press.i);
+  press = null;
+});
+window.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (state === 'paused') resume();
+    else if (state === 'playing' && !ended) pause();
+    else if (state === 'over') showMenu();
+    return;
+  }
+  if (state === 'over' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); startBoard(mode); return; }
+  if (state === 'paused' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); resume(); return; }
+  if (state !== 'playing' || ended) return;
+  const n = B.n;
+  const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
+  if (moves[e.code]) {
+    e.preventDefault();
+    if (cursor < 0) { cursor = Math.floor(n / 2) * n + Math.floor(n / 2); return; }
+    const [dx, dy] = moves[e.code];
+    const c = Math.min(n - 1, Math.max(0, cursor % n + dx)), r = Math.min(n - 1, Math.max(0, Math.floor(cursor / n) + dy));
+    cursor = r * n + c;
+    return;
+  }
+  if (cursor >= 0 && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); ping(cursor); }
+  if (cursor >= 0 && e.code === 'KeyX') mark(cursor);
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  draw(dt);
+  requestAnimationFrame(frame);
+}
+resize();
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

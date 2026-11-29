@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Shift</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.55); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(360px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--pink); border-radius: 50%; filter: blur(80px); opacity: 0.25; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--yellow); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3.4rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--orange);
+      color: var(--text); font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  WORLD (logical units, scaled to fit the screen)
+// ─────────────────────────────────────────────────
+const FH = 390;            // the top 50 is a band for the score
+const MIN_VIEW = 640;
+const LANES = 3;
+const FLOOR = [150, 250, 350];   // y of each floor; the runner stands on it
+const LANE_H = 100;
+const RUN_W = 26, RUN_H = 26;
+const SWITCH = 0.1;              // seconds to change floor
+const REACT = 0.18;              // reaction time the fairness check allows for
+const NEAR = 0.3;                // left a lane this recently before passing its obstacle = near miss
+const BLOCK_W = 34, BLOCK_H = 46, GATE_W = 14, GATE_H = 84;
+const GATE_PERIOD = 1.1;
+const PX_PER_M = 30;
+const STEP = 1 / 120;
+const START_X = 0;
+// Speed depends only on how far you've run, so every gap is timed the same way each run.
+const speedAt = x => 300 + 260 * Math.min(1, x / 45000);
+
+// ─────────────────────────────────────────────────
+//  LOGIC (no drawing or DOM here)
+// ─────────────────────────────────────────────────
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+// Two gates side by side take turns. At each handover both are open for GATE_OVERLAP of a
+// cycle (0.18 s), longer than it takes to pass through one at the slowest speed (0.12 s), so
+// there is never a moment when neither gate can be passed.
+const GATE_OVERLAP = 0.08;
+function gateOpen(phase, t) {
+  const p = ((t / GATE_PERIOD) + (phase ? 0.5 : 0)) % 1;
+  return p < 0.5 + GATE_OVERLAP || p >= 1 - GATE_OVERLAP;
+}
+
+// Patterns are columns of obstacles, dt seconds apart. Each item: { lane, kind, to? , phase? }
+const KIND_FROM = { wall: 2500, gates: 6000, mover: 10000, mix: 14000 };
+const LABELS = { wall: 'WALL · ONE WAY THROUGH', gates: 'GATES · TAKE THE OPEN ONE', mover: 'MOVER · WATCH THE ARROW' };
+const otherLanes = l => [0, 1, 2].filter(x => x !== l);
+
+function makePattern(kind, rnd) {
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const L = () => Math.floor(rnd() * LANES);
+  switch (kind) {
+    case 'single': {
+      const l = L();
+      const cols = [{ dt: 0, items: [{ lane: l, kind: 'block' }] }];
+      if (rnd() < 0.35) cols.push({ dt: 0.3, items: [{ lane: l, kind: 'gem' }] });   // risky: tuck back in behind it
+      return cols;
+    }
+    case 'wall': {
+      const free = L();
+      return [{ dt: 0, items: otherLanes(free).map(lane => ({ lane, kind: 'block' })) }];
+    }
+    case 'gates': {
+      const a = pick([0, 1]);
+      const blocked = a === 0 ? 2 : 0;
+      return [{ dt: 0, items: [{ lane: a, kind: 'gate', phase: 0 }, { lane: a + 1, kind: 'gate', phase: 1 }, { lane: blocked, kind: 'block' }] }];
+    }
+    case 'mover': {
+      const from = L(), to = pick(otherLanes(from));
+      return [{ dt: 0, items: [{ lane: from, to, kind: 'mover' }] }];
+    }
+    case 'zig': {
+      const a = pick([0, 2]);
+      return [
+        { dt: 0, items: otherLanes(a).map(lane => ({ lane, kind: 'block' })) },
+        { dt: 0.55, items: otherLanes(2 - a).map(lane => ({ lane, kind: 'block' })) },
+      ];
+    }
+    case 'stair': {
+      const order = rnd() < 0.5 ? [0, 1, 2] : [2, 1, 0];
+      return order.map((lane, i) => ({ dt: i ? 0.4 : 0, items: [{ lane, kind: 'block' }] }));
+    }
+    case 'gatewall': {
+      const g = makePattern('gates', rnd);
+      return g.concat({ dt: 0.65, items: otherLanes(L()).map(lane => ({ lane, kind: 'block' })) });
+    }
+    case 'moverblock': {
+      // The mover slides into one lane and a block sits in another: the way through is where the mover was.
+      const [a, b, c] = [0, 1, 2].sort(() => rnd() - 0.5);
+      return [{ dt: 0, items: [{ lane: a, to: b, kind: 'mover' }, { lane: c, kind: 'block' }] }];
+    }
+  }
+}
+
+// Fairness check: can a player who reacts in REACT seconds and switches in SWITCH get through?
+// Gates count as passable in either lane, since you only need one switch to reach the open one.
+function passable(cols) {
+  let reach = [0, 1, 2];
+  for (const col of cols) {
+    const blocked = new Set();
+    for (const it of col.items) {
+      if (it.kind === 'block') blocked.add(it.lane);
+      if (it.kind === 'mover') blocked.add(it.to);
+    }
+    const safe = [0, 1, 2].filter(l => !blocked.has(l));
+    reach = safe.filter(l => reach.some(m => Math.abs(l - m) * SWITCH + REACT <= (col.dt || 9)));
+    if (!reach.length) return false;
+  }
+  return true;
+}
+
+function newWorld(seed) {
+  const rnd = mulberry32(seed);
+  return {
+    rnd, t: 0, x: START_X, lane: 1, from: 1, to: 1, sw: 1,   // sw: 0 → 1 progress of the current switch
+    queue: [], leftAt: [-9, -9, -9],
+    obs: [], genX: 900, seen: {}, dead: false, started: false,
+    bonus: 0, combo: 0, comboT: 0, nears: 0, gems: 0, bestCombo: 0,
+    events: [],
+  };
+}
+
+function pickKind(w) {
+  const d = w.genX;
+  // Each new kind is shown on its own the first time, then joins the mix.
+  for (const k of ['wall', 'gates', 'mover']) if (d > KIND_FROM[k] && !w.seen[k]) return k;
+  const pool = ['single', 'single'];
+  if (d > KIND_FROM.wall) pool.push('wall', 'wall');
+  if (d > KIND_FROM.gates) pool.push('gates');
+  if (d > KIND_FROM.mover) pool.push('mover');
+  if (d > KIND_FROM.mix) pool.push('zig', 'stair', 'gatewall', 'moverblock');
+  return pool[Math.floor(w.rnd() * pool.length)];
+}
+
+function generate(w, uptoX) {
+  while (w.genX < uptoX) {
+    let kind = pickKind(w), cols = makePattern(kind, w.rnd);
+    if (!passable(cols)) { kind = 'single'; cols = makePattern('single', w.rnd); }
+    let x = w.genX;
+    const label = LABELS[kind] && !w.seen[kind];
+    w.seen[kind] = true;
+    cols.forEach((col, ci) => {
+      x += col.dt * speedAt(x);
+      for (const it of col.items) {
+        const o = { ...it, x, lanePos: it.lane, passed: false, moved: false };
+        o.w = it.kind === 'gate' ? GATE_W : it.kind === 'gem' ? 18 : BLOCK_W;
+        if (label && ci === 0 && it === col.items[0]) o.label = LABELS[kind];
+        w.obs.push(o);
+      }
+    });
+    // Breathing room before the next pattern shrinks as you go.
+    const gap = 1.15 - 0.5 * Math.min(1, w.genX / 30000);
+    w.genX = x + BLOCK_W + gap * speedAt(x);
+  }
+}
+
+function press(w, dir) {
+  if (w.dead) return;
+  if (w.queue.length < 2) w.queue.push(dir);
+}
+
+const runnerY = w => {
+  const k = Math.min(1, w.sw), e = 1 - (1 - k) * (1 - k);
+  return FLOOR[w.from] + (FLOOR[w.to] - FLOOR[w.from]) * e;
+};
+// Lane as a float (0..2), for collision while between floors.
+const runnerLane = w => (runnerY(w) - FLOOR[0]) / LANE_H;
+
+function hitsRunner(w, o, top, bottom) {
+  const rx0 = w.x - RUN_W / 2 + 3, rx1 = w.x + RUN_W / 2 - 3;
+  const ry = runnerY(w), ry0 = ry - RUN_H + 3, ry1 = ry - 1;
+  return rx1 > o.x && rx0 < o.x + o.w && ry1 > top && ry0 < bottom;
+}
+
+function step(w, dt) {
+  if (w.dead || !w.started) return;
+  w.t += dt;
+  const v = speedAt(w.x);
+  w.x += v * dt;
+
+  // Floor changes, with buffered presses.
+  if (w.sw < 1) w.sw += dt / SWITCH;
+  if (w.sw >= 1) {
+    w.sw = 1; w.from = w.to; w.lane = w.to;
+    while (w.queue.length) {
+      const d = w.queue.shift();
+      const nl = w.lane + d;
+      if (nl < 0 || nl >= LANES) { w.events.push('edge'); continue; }
+      w.leftAt[w.lane] = w.t;
+      w.from = w.lane; w.to = nl; w.lane = nl; w.sw = 0;
+      w.events.push('switch');
+      break;
+    }
+  }
+
+  if (w.comboT > 0) { w.comboT -= dt; if (w.comboT <= 0) w.combo = 0; }
+
+  for (const o of w.obs) {
+    if (o.kind === 'mover') {
+      if (!o.moved && o.x - w.x < v * 0.85) { o.moved = true; o.mt = 0; }
+      if (o.moved && o.mt < 1) { o.mt = Math.min(1, o.mt + dt / 0.15); o.lanePos = o.lane + (o.to - o.lane) * o.mt; }
+    }
+    if (o.x > w.x + 40 || o.x + o.w < w.x - 40) {
+      // Passed it: was it a near miss?
+      if (!o.passed && o.x + o.w < w.x - RUN_W / 2) {
+        o.passed = true;
+        const lane = o.kind === 'mover' ? o.to : o.lane;
+        if ((o.kind === 'block' || o.kind === 'mover') && lane !== w.lane && w.t - w.leftAt[lane] < NEAR) {
+          w.combo++; w.comboT = 2.5; w.nears++;
+          w.bestCombo = Math.max(w.bestCombo, w.combo);
+          w.bonus += 10 * w.combo;
+          w.events.push({ type: 'near', combo: w.combo, lane });
+        }
+      }
+      continue;
+    }
+    if (o.got) continue;
+    const floor = FLOOR[0] + o.lanePos * LANE_H;
+    if (o.kind === 'gem') {
+      if (hitsRunner(w, o, floor - 40, floor - 10)) { o.got = true; w.gems++; w.bonus += 25; w.events.push({ type: 'gem', o }); }
+      continue;
+    }
+    if (o.kind === 'gate' && gateOpen(o.phase, w.t)) continue;
+    const h = o.kind === 'gate' ? GATE_H : BLOCK_H;
+    if (hitsRunner(w, o, floor - h, floor)) { w.dead = true; w.events.push('crash'); return; }
+  }
+  generate(w, w.x + 1500);
+  while (w.obs.length && w.obs[0].x < w.x - 900) w.obs.shift();
+}
+
+// Autoplayer for the menu backdrop: steer for the nearest floor that will be clear on arrival.
+function autoPress(w) {
+  if (w.sw < 1 || w.queue.length) return 0;
+  const v = speedAt(w.x);
+  const ahead = w.obs.filter(o => o.kind !== 'gem' && o.x + o.w > w.x - RUN_W && o.x - w.x < v * 0.7);
+  if (!ahead.length) return 0;
+  const colX = Math.min(...ahead.map(o => o.x));
+  const col = ahead.filter(o => o.x - colX < 30);
+  const blocked = new Set();
+  for (const o of col) {
+    if (o.kind === 'block') blocked.add(o.lane);
+    if (o.kind === 'mover') blocked.add(o.to);
+    if (o.kind === 'gate') {
+      // Closed at any point while passing through it counts as blocked.
+      const t0 = w.t + (o.x - w.x - RUN_W / 2) / v, t1 = w.t + (o.x + o.w - w.x + RUN_W / 2) / v;
+      for (let tt = t0; tt <= t1; tt += 0.01) if (!gateOpen(o.phase, tt)) { blocked.add(o.lane); break; }
+    }
+  }
+  if (!blocked.has(w.lane)) return 0;
+  const best = [0, 1, 2].filter(l => !blocked.has(l)).sort((a, b) => Math.abs(a - w.lane) - Math.abs(b - w.lane))[0];
+  return best === undefined ? 0 : Math.sign(best - w.lane);
+}
+
+const metres = w => Math.floor((w.x - START_X) / PX_PER_M);
+const score = w => metres(w) + w.bonus;
+
+// ─────────────────────────────────────────────────
+//  SCREEN
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR, scale = 1, oy = 0, viewW = MIN_VIEW;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  scale = Math.min(H / FH, W / MIN_VIEW, 1.8);   // big screens see further ahead instead of zooming in
+  viewW = W / scale;
+  oy = (H - FH * scale) / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 392 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  up:    () => tone(520, 0.08, { type: 'sine', vol: 0.05, to: 780 }),
+  down:  () => tone(520, 0.08, { type: 'sine', vol: 0.05, to: 350 }),
+  edge:  () => tone(140, 0.06, { type: 'square', vol: 0.03 }),
+  near:  n => { tone(note(Math.min(n + 2, 14)), 0.16, { vol: 0.08 }); tone(note(Math.min(n + 2, 14)) * 2, 0.1, { type: 'sine', vol: 0.03, delay: 0.03 }); },
+  gem:   () => { tone(1047, 0.1, { type: 'sine', vol: 0.06 }); tone(1568, 0.16, { type: 'sine', vol: 0.05, delay: 0.06 }); },
+  crash: () => { tone(220, 0.5, { type: 'sawtooth', vol: 0.08, to: 45 }); tone(110, 0.5, { vol: 0.1, to: 35 }); },
+  mile:  () => { tone(784, 0.12, { vol: 0.06 }); tone(1175, 0.18, { vol: 0.05, delay: 0.08 }); },
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+// ─────────────────────────────────────────────────
+//  GAME STATE
+// ─────────────────────────────────────────────────
+let state = 'demo';      // demo | playing | paused | falling | over
+let w = null, demo = true;
+let best = load('shift-best', 0);
+let cam = 0, acc = 0, shake = 0, lastMile = 0, newBest = false, squash = 0;
+let parts = [], popups = [];
+
+function newRun(isDemo) {
+  demo = isDemo;
+  w = newWorld((Math.random() * 2 ** 31) | 0);
+  generate(w, 2000);
+  cam = w.x - viewW * 0.2;
+  acc = 0; shake = 0; lastMile = 0; newBest = false; squash = 0;
+  parts = []; popups = [];
+  if (demo) w.started = true;
+}
+
+function burst(x, y, color, n, speed) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.7);
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.4 + Math.random() * 0.4, max: 0.8, color });
+  }
+}
+
+function handleEvents() {
+  for (const e of w.events) {
+    if (demo) continue;
+    const ry = runnerY(w);
+    if (e === 'switch') { (w.to < w.from ? sfx.up : sfx.down)(); squash = 1; }
+    else if (e === 'edge') { sfx.edge(); shake = 2; }
+    else if (e === 'crash') { sfx.crash(); shake = 10; burst(w.x, ry - RUN_H / 2, '#F9FAFB', 26, 260); gameOver(); }
+    else if (e.type === 'near') {
+      sfx.near(e.combo);
+      popups.push({ text: e.combo > 1 ? `CLOSE ×${e.combo}  +${10 * e.combo}` : 'CLOSE +10', x: w.x + 20, y: FLOOR[w.lane] - 40, life: 0.9, max: 0.9, color: '#E8C25A' });
+    } else if (e.type === 'gem') {
+      sfx.gem(); burst(e.o.x + 9, FLOOR[e.o.lane] - 25, '#E8C25A', 12, 140);
+      popups.push({ text: '+25', x: e.o.x, y: FLOOR[e.o.lane] - 50, life: 0.8, max: 0.8, color: '#E8C25A' });
+    }
+  }
+  w.events.length = 0;
+}
+
+function gameOver() {
+  state = 'falling';
+  const s = score(w);
+  newBest = s > best;
+  if (newBest) { best = s; save('shift-best', best); }
+  setTimeout(() => { if (state === 'falling') showOver(); }, 950);
+}
+
+// ─────────────────────────────────────────────────
+//  UPDATE
+// ─────────────────────────────────────────────────
+function update(dt) {
+  if (!w || state === 'paused') return;
+  if (state === 'playing' || state === 'demo') {
+    acc += dt;
+    while (acc >= STEP) {
+      if (demo) { const d = autoPress(w); if (d) press(w, d); }
+      step(w, STEP);
+      acc -= STEP;
+      if (w.dead) break;
+    }
+    handleEvents();
+    if (demo && w.dead === true) { const d = w; w.dead = 'done'; setTimeout(() => { if (state === 'demo' && w === d) newRun(true); }, 700); }
+    if (demo && w.x > 40000) newRun(true);
+    if (!demo && w.started) {
+      const m = metres(w);
+      if (Math.floor(m / 250) > lastMile) {
+        lastMile = Math.floor(m / 250);
+        sfx.mile();
+        popups.push({ text: `${lastMile * 250} m`, x: w.x + 60, y: 40, life: 1.1, max: 1.1, color: '#C7C9F9' });
+      }
+    }
+  }
+  for (const p of parts) { p.vy += 400 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  for (const p of popups) { p.life -= dt; p.y -= 26 * dt; }
+  popups = popups.filter(p => p.life > 0);
+  shake = Math.max(0, shake - dt * 30);
+  squash = Math.max(0, squash - dt * 6);
+  cam = w.x - viewW * 0.2;
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function rrect(x, y, ww, hh, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + ww, y, x + ww, y + hh, r); ctx.arcTo(x + ww, y + hh, x, y + hh, r);
+  ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + ww, y, r); ctx.closePath();
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!w) return;
+  const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
+  ctx.setTransform(DPR * scale, 0, 0, DPR * scale, DPR * sx, DPR * (oy + sy));
+  ctx.translate(-cam, 0);
+  const x0 = cam - 40, x1 = cam + viewW + 40;
+  const t = w.t;
+
+  // Floors, with dashes that stream past to show speed.
+  for (let i = 0; i < LANES; i++) {
+    const y = FLOOR[i];
+    const mine = i === w.lane && w.started && !w.dead;
+    ctx.fillStyle = mine ? 'rgba(99,102,241,0.07)' : 'rgba(255,255,255,0.025)';
+    ctx.fillRect(x0, y - LANE_H + 8, x1 - x0, LANE_H - 8);
+    ctx.fillStyle = mine ? 'rgba(99,102,241,0.75)' : 'rgba(99,102,241,0.35)';
+    ctx.fillRect(x0, y, x1 - x0, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let x = Math.floor(x0 / 80) * 80; x < x1; x += 80) ctx.fillRect(x, y + 6, 26, 2);
+  }
+
+  // Distance markers.
+  ctx.font = '500 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+  for (let m = Math.max(100, Math.ceil(x0 / PX_PER_M / 100) * 100); m * PX_PER_M < x1; m += 100) {
+    ctx.fillStyle = 'rgba(156,163,175,0.3)';
+    ctx.fillText(`${m} m`, m * PX_PER_M, FLOOR[2] + 22);
+  }
+
+  // Obstacles.
+  for (const o of w.obs) {
+    if (o.x > x1 + 200 || o.x + o.w < x0) continue;
+    const floor = FLOOR[0] + o.lanePos * LANE_H;
+    if (o.x > x1 - 40) {
+      // Coming up: a chevron at the right edge of its floor.
+      const k = 0.5 + 0.5 * Math.sin(performance.now() / 70);
+      ctx.fillStyle = o.kind === 'gem' ? `rgba(232,194,90,${0.3 + 0.4 * k})` : `rgba(224,112,61,${0.35 + 0.5 * k})`;
+      const ex = x1 - 50, ey = floor - 24;
+      ctx.beginPath(); ctx.moveTo(ex, ey - 8); ctx.lineTo(ex + 8, ey); ctx.lineTo(ex, ey + 8); ctx.closePath(); ctx.fill();
+      continue;
+    }
+    if (o.kind === 'block') {
+      ctx.fillStyle = '#C8572E';
+      rrect(o.x, floor - BLOCK_H, o.w, BLOCK_H, 5); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(o.x + 3, floor - BLOCK_H + 2, o.w - 6, 3);
+    } else if (o.kind === 'mover') {
+      // Before it moves, an arrow points to where it's going.
+      if (!o.moved) {
+        const ty = FLOOR[o.to] - BLOCK_H / 2, fy = floor - BLOCK_H / 2;
+        ctx.strokeStyle = 'rgba(184,92,138,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(o.x + o.w / 2, fy); ctx.lineTo(o.x + o.w / 2, ty); ctx.stroke(); ctx.setLineDash([]);
+        const d = Math.sign(ty - fy);
+        ctx.fillStyle = '#B85C8A';
+        ctx.beginPath(); ctx.moveTo(o.x + o.w / 2 - 7, ty - d * 8); ctx.lineTo(o.x + o.w / 2 + 7, ty - d * 8); ctx.lineTo(o.x + o.w / 2, ty); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(184,92,138,0.5)'; ctx.lineWidth = 1.5;
+        rrect(o.x, FLOOR[o.to] - BLOCK_H, o.w, BLOCK_H, 5); ctx.stroke();
+      }
+      ctx.fillStyle = '#B85C8A';
+      rrect(o.x, floor - BLOCK_H, o.w, BLOCK_H, 5); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(o.x + 3, floor - BLOCK_H + 2, o.w - 6, 3);
+    } else if (o.kind === 'gate') {
+      const open = gateOpen(o.phase, t);
+      ctx.fillStyle = '#5EC8E5';
+      ctx.fillRect(o.x - 4, floor - GATE_H - 4, o.w + 8, 4);
+      if (open) {
+        ctx.strokeStyle = 'rgba(94,200,229,0.35)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]);
+        ctx.strokeRect(o.x, floor - GATE_H, o.w, GATE_H); ctx.setLineDash([]);
+      } else {
+        ctx.shadowColor = 'rgba(94,200,229,0.8)'; ctx.shadowBlur = 10;
+        ctx.fillRect(o.x, floor - GATE_H, o.w, GATE_H);
+        ctx.shadowBlur = 0;
+      }
+    } else if (o.kind === 'gem' && !o.got) {
+      const gy = floor - 25 + Math.sin(t * 6 + o.x) * 3;
+      ctx.fillStyle = '#E8C25A';
+      ctx.beginPath(); ctx.moveTo(o.x + 9, gy - 10); ctx.lineTo(o.x + 18, gy); ctx.lineTo(o.x + 9, gy + 10); ctx.lineTo(o.x, gy); ctx.closePath(); ctx.fill();
+    }
+    if (o.label && !demo) {
+      ctx.fillStyle = '#F9FAFB'; ctx.font = '700 11px "Space Grotesk", sans-serif';
+      ctx.fillText(o.label, o.x + o.w / 2, floor - (o.kind === 'gate' ? GATE_H : BLOCK_H) - 12);
+    }
+  }
+
+  // Runner.
+  if (!w.dead) {
+    const ry = runnerY(w);
+    const stretch = squash * 0.35;
+    const rw = RUN_W * (1 - stretch * 0.5), rh = RUN_H * (1 + stretch);
+    ctx.fillStyle = 'rgba(232,194,90,0.25)';
+    for (let k = 1; k <= 3; k++) ctx.fillRect(w.x - rw / 2 - k * 10, ry - rh + 4 + k * 2, 6, rh - 8 - k * 4);
+    ctx.shadowColor = 'rgba(232,194,90,0.7)'; ctx.shadowBlur = 12;
+    ctx.fillStyle = '#F9FAFB';
+    rrect(w.x - rw / 2, ry - rh, rw, rh, 6); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#1A1A2E';
+    ctx.fillRect(w.x + rw / 2 - 9, ry - rh + 7, 4, 4);
+  }
+
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color; ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+  for (const p of popups) {
+    ctx.globalAlpha = Math.min(1, p.life / p.max * 2);
+    ctx.fillStyle = p.color; ctx.font = '700 13px "Space Grotesk", sans-serif';
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+  if (!demo) drawHUD();
+}
+
+function drawHUD() {
+  // In the band above the top floor, which scales with the field.
+  ctx.setTransform(DPR * scale, 0, 0, DPR * scale, 0, DPR * oy);
+  const s = score(w), cx = viewW / 2;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 28px "Fraunces", Georgia, serif';
+  ctx.fillText(String(s), cx, 30);
+  ctx.font = '500 9px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.85)';
+  ctx.fillText(best ? `BEST ${Math.max(best, s)}` : 'SCORE', cx, 43);
+  if (w.combo > 1) {
+    ctx.fillStyle = '#E8C25A'; ctx.font = '700 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`CLOSE CALLS ×${w.combo}`, cx + 50, 28);
+  }
+  if (!w.started) {
+    ctx.textAlign = 'center';
+    ctx.font = '600 12px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#E8C25A';
+    ctx.fillText('↑ ↓ OR SWIPE TO CHANGE FLOOR · PRESS TO RUN', cx, FLOOR[2] + 30);
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons, hint) {
+  card.innerHTML = html + `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` +
+    (hint ? `<p class="hint">${hint}</p>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+function showMenu() {
+  newRun(true);
+  state = 'demo';
+  showCard(`
+    <h1>Sh<em>ift</em></h1>
+    <p class="sub">Run across three floors. Jump up or down a floor to dodge what's coming. Dodge late for close-call points.</p>
+    ${best ? `<div class="lines"><div><span>Best score</span><span>${best}</span></div></div>` : ''}
+  `, [{ label: 'Play', run: start }], 'Up/down: ↑ ↓, W S, swipe or tap above/below · Pause: P · Mute: M');
+}
+
+function start() {
+  newRun(false);
+  state = 'playing';
+  hideCard();
+}
+
+function showOver() {
+  state = 'over';
+  const s = score(w);
+  showCard(`
+    ${newBest ? '<div class="new">NEW BEST</div>' : ''}
+    <div class="big">${s}</div>
+    <p class="sub">points</p>
+    <div class="lines">
+      <div><span>Distance</span><span>${metres(w)} m</span></div>
+      <div><span>Close calls · best run</span><span>${w.nears} · ×${w.bestCombo}</span></div>
+      <div><span>Gems</span><span>${w.gems}</span></div>
+      <div><span>Best score</span><span>${best}</span></div>
+    </div>
+  `, [{ label: 'Again', run: start }, { label: 'Menu', ghost: true, run: showMenu }], 'Space to go again');
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused';
+  showCard(`<h1>Paused</h1><p class="sub">Score ${score(w)}</p>`, [
+    { label: 'Resume', run: resume },
+    { label: 'Quit', ghost: true, run: showMenu },
+  ]);
+}
+function resume() {
+  if (state !== 'paused') return;
+  state = 'playing'; hideCard();
+  w.queue.length = 0;
+}
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function move(dir) {
+  if (state !== 'playing') return;
+  if (!w.started) { w.started = true; if (dir === 0) return; }
+  if (dir) press(w, dir);
+}
+let touch = null;
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  touch = { y: e.clientY, x: e.clientX };
+});
+window.addEventListener('pointerup', e => {
+  if (!touch || state !== 'playing') { touch = null; return; }
+  const dy = e.clientY - touch.y;
+  if (Math.abs(dy) > 24) move(Math.sign(dy));
+  else {
+    // A tap above the runner goes up, below goes down.
+    const ry = oy + runnerY(w) * scale - RUN_H * scale / 2;
+    move(Math.abs(e.clientY - ry) < 12 * scale ? 0 : Math.sign(e.clientY - ry));
+  }
+  touch = null;
+});
+// Swipes fire as soon as they're long enough, not on release.
+window.addEventListener('pointermove', e => {
+  if (!touch || state !== 'playing') return;
+  const dy = e.clientY - touch.y;
+  if (Math.abs(dy) > 24) { move(Math.sign(dy)); touch = null; }
+});
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  const up = e.code === 'ArrowUp' || e.code === 'KeyW', down = e.code === 'ArrowDown' || e.code === 'KeyS';
+  if (up || down || e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (state === 'playing') move(up ? -1 : down ? 1 : 0);
+    else if (state === 'paused') resume();
+    else if (state === 'demo' || state === 'over') start();
+    return;
+  }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); }
+  if (e.code === 'KeyM') muted = !muted;
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
