@@ -164,7 +164,7 @@ let BRICK_LEFT = 0;
 const BRICK_TOP = HUD_H + 30;
 const SHIELD_Y = FH - 18;
 const MAX_BALLS = 60;
-const LEVEL_COUNT = 15;   // clearing the last level wins the game
+const LEVEL_COUNT = 20;   // clearing the last level wins the game
 
 const C = {
   bg: '#1A1A2E', orange: '#C8572E', yellow: '#C99A30', green: '#3A8F72', indigo: '#6366F1',
@@ -309,6 +309,23 @@ const LEVELS = [
     "..ffffff..ffffff",
     "...ffff....ffff.",
   ]},
+  { name: "Ice Cream", rows: [
+    ".....pppppp.....",
+    "...pppppppppp...",
+    "..pwppppppppwp..",
+    ".pwppppppppppwp.",
+    ".pppppppppppppp.",
+    "..pppppppppppp..",
+    "..oooooooooooo..",
+    "..onoonoonoono..",
+    "...noonoonoon...",
+    "...oonoooonoo...",
+    "....onoooono....",
+    "....noooooon....",
+    ".....oooooo.....",
+    "......oooo......",
+    ".......oo.......",
+  ]},
   { name: "Cat", rows: [
     ".o..............o.",
     ".oo............oo.",
@@ -368,6 +385,23 @@ const LEVELS = [
     "wwwwwwwwwwwwwwww",
     "ww.www.ww.www.ww",
     "w...w......w...w",
+  ]},
+  { name: "Sun", rows: [
+    ".......yy.......",
+    "..y....yy....y..",
+    "...y...yy...y...",
+    "....oooooooo....",
+    "...oooooooooo...",
+    "..ooyyyyyyyyoo..",
+    "..oyyyyyyyyyyo..",
+    "yyoyy%yyyy%yyoyy",
+    "..oyyyyyyyyyyo..",
+    "..ooyyyyyyyyoo..",
+    "...oooooooooo...",
+    "....oooooooo....",
+    "...y...yy...y...",
+    "..y....yy....y..",
+    ".......yy.......",
   ]},
   { name: "Owl", rows: [
     ".n............n.",
@@ -432,6 +466,24 @@ const LEVELS = [
     "................",
     "################",
   ]},
+  { name: "Tree", rows: [
+    ".......gg.......",
+    "......gggg......",
+    ".....ggllgg.....",
+    "....gggggggg....",
+    ".....g*gg*g.....",
+    "....gggggggg....",
+    "...ggglgglggg...",
+    "..gggggggggggg..",
+    "...gggggggggg...",
+    "..gglgggggglgg..",
+    ".ggg*gggggg*ggg.",
+    "gggggggggggggggg",
+    ".......nn.......",
+    ".......nn.......",
+    "......nnnn......",
+    "################",
+  ]},
   { name: "Skull", rows: [
     "....wwwwwwww....",
     "..wwwwwwwwwwww..",
@@ -463,6 +515,39 @@ const LEVELS = [
     "#vv#.kkkkkk.#vv#",
     "################",
   ]},
+  { name: "Octopus", rows: [
+    ".....pppppp.....",
+    "...pppppppppp...",
+    "..pppppppppppp..",
+    ".ppwppppppppwpp.",
+    ".pppppp%%pppppp.",
+    ".ppwwppppppwwpp.",
+    ".ppwkppppppkwpp.",
+    ".pppppppppppppp.",
+    "..pppppppppppp..",
+    ".p.p.p.pp.p.p.p.",
+    "p..p..p..p..p..p",
+    "p.p..p.pp.p..p.p",
+    ".p..p..pp..p..p.",
+    "..*.p..pp..p.*..",
+  ]},
+  { name: "Iron Heart", rows: [
+    "##################",
+    ".#..............#.",
+    ".#.ffff....ffff.#.",
+    ".#ffffff..ffffff#.",
+    ".#fwwffffffffwwf#.",
+    ".#fwffffffffffwf#.",
+    ".#ff%ffffffff%ff#.",
+    ".#ffffffffffffff#.",
+    ".#.ffffffffffff.#.",
+    ".#..ffffffffff..#.",
+    ".#...ffffffff...#.",
+    ".#....ffffff....#.",
+    ".#.....f**f.....#.",
+    ".##............##.",
+    "..##..........##..",
+  ]},
   { name: "Trophy", rows: [
     "..%%%%%%%%%%%%..",
     ".yyyyyyyyyyyyyy.",
@@ -483,10 +568,10 @@ const LEVELS = [
 ];
 
 const TIERS = [
-  { name: 'Easy',   from: 1,  to: 4,  color: C.green },
-  { name: 'Medium', from: 5,  to: 8,  color: C.yellow },
-  { name: 'Hard',   from: 9,  to: 12, color: C.orange },
-  { name: 'Expert', from: 13, to: 15, color: C.pink },
+  { name: 'Easy',   from: 1,  to: 5,  color: C.green },
+  { name: 'Medium', from: 6,  to: 10, color: C.yellow },
+  { name: 'Hard',   from: 11, to: 15, color: C.orange },
+  { name: 'Expert', from: 16, to: 20, color: C.pink },
 ];
 
 /** Builds a level's dots (and the grid the ball collides with) from its picture, and
