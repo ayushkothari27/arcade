@@ -191,20 +191,20 @@
         </div>
       </a>
 
-      <a class="tile" href="coil/index.html">
+      <a class="tile" href="snake/index.html">
         <div class="preview" style="background: radial-gradient(120% 90% at 50% 0%, rgba(58,143,114,0.24), transparent 70%)">
           <svg viewBox="0 0 240 140" aria-hidden="true" id="coil-art"></svg>
         </div>
         <div class="tile-body">
           <div class="tile-text">
-            <div class="tile-name">Coil <span class="badge">NEW</span></div>
+            <div class="tile-name">Snake <span class="badge">NEW</span></div>
             <div class="tile-desc">Eat, grow, don't bite your own tail</div>
           </div>
           <span class="arrow">→</span>
         </div>
       </a>
 
-      <a class="tile" href="boing/index.html">
+      <a class="tile" href="bounce/index.html">
         <div class="preview" style="background: radial-gradient(120% 90% at 50% 0%, rgba(200,87,46,0.22), transparent 70%)">
           <svg viewBox="0 0 240 140" aria-hidden="true">
             <rect x="0" y="108" width="92" height="32" fill="#262A40"/><rect x="0" y="108" width="92" height="5" rx="2" fill="#3A8F72"/>
@@ -220,7 +220,7 @@
         </div>
         <div class="tile-body">
           <div class="tile-text">
-            <div class="tile-name">Boing <span class="badge">NEW</span></div>
+            <div class="tile-name">Bounce <span class="badge">NEW</span></div>
             <div class="tile-desc">Bouncy-ball platformer: grab every gem</div>
           </div>
           <span class="arrow">→</span>
@@ -449,7 +449,7 @@
       spark(4.4, '#6366F1', '#7A5BB0', '160;215;190;160', '70;25;55;70', '5.5s');   // boulder
     })();
 
-    // Coil: a snake on a dot grid heading for food.
+    // Snake: a snake on a dot grid heading for food.
     (() => {
       const svg = document.getElementById('coil-art');
       for (let y = 0; y < 7; y++) for (let x = 0; x < 12; x++) svg.appendChild(el('circle', { cx: 21 + x * 18, cy: 16 + y * 18, r: 1.2, fill: 'rgba(255,255,255,0.12)' }));
