@@ -724,7 +724,7 @@ const $shareBtn   = document.getElementById('share-btn');
 //  BLUR SCHEDULE
 // ─────────────────────────────────────────────────
 const BLURS = [12, 9, 6, 4, 2.5, 1, 0]; // px blur per wrong guess count: shapes readable from the start, details sharpen
-const GRAYS = [70, 50, 30, 15, 5, 0, 0];  // % grayscale: colours hint early, full colour by guess 5
+const GRAYS = [20, 10, 0, 0, 0, 0, 0];   // % grayscale: colours clear from the start; blur hides the details
 
 function currentFilter() {
   if (state.done) return 'none';
