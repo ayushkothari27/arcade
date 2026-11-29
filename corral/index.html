@@ -198,7 +198,7 @@
 //  SETTINGS
 // ─────────────────────────────────────────────────
 const MAX_HEARTS  = 5;
-const LEVELS      = 30;   // clearing the last field wins the game
+const LEVELS      = 20;   // clearing the last field wins the game
 
 const C = {
   bg:     '#1A1A2E',
@@ -227,10 +227,10 @@ const TYPES = {
 // (3 on Easy up to 6 on Expert), their mix of slow, medium and fast types, how fast they
 // move, and how slowly your fence grows.
 const TIERS = [
-  { name: 'Easy',   from: 1,  to: 6,  color: C.green },
-  { name: 'Medium', from: 7,  to: 12, color: C.yellow },
-  { name: 'Hard',   from: 13, to: 20, color: C.orange },
-  { name: 'Expert', from: 21, to: 30, color: C.pink },
+  { name: 'Easy',   from: 1,  to: 5,  color: C.green },
+  { name: 'Medium', from: 6,  to: 10, color: C.yellow },
+  { name: 'Hard',   from: 11, to: 15, color: C.orange },
+  { name: 'Expert', from: 16, to: 20, color: C.pink },
 ];
 const tierOf = n => TIERS.find(t => n >= t.from && n <= t.to) || TIERS[TIERS.length - 1];
 
@@ -239,13 +239,12 @@ const tierOf = n => TIERS.find(t => n >= t.from && n <= t.to) || TIERS[TIERS.len
 const MIXES = [
   [1,  ['ember', 'ember', 'ember']],
   [4,  ['boulder', 'ember', 'dart']],
-  [7,  ['boulder', 'ember', 'ember', 'dart']],
-  [9,  ['boulder', 'ember', 'dart', 'ghost']],
-  [11, ['ember', 'ember', 'dart', 'ghost']],
-  [13, ['boulder', 'boulder', 'ember', 'dart', 'ghost']],
-  [17, ['boulder', 'ember', 'dart', 'dart', 'ghost']],
-  [21, ['boulder', 'boulder', 'ember', 'dart', 'dart', 'ghost']],
-  [26, ['boulder', 'ember', 'dart', 'dart', 'ghost', 'ghost']],
+  [6,  ['boulder', 'ember', 'ember', 'dart']],
+  [8,  ['boulder', 'ember', 'dart', 'ghost']],
+  [11, ['boulder', 'boulder', 'ember', 'dart', 'ghost']],
+  [14, ['boulder', 'ember', 'dart', 'dart', 'ghost']],
+  [16, ['boulder', 'boulder', 'ember', 'dart', 'dart', 'ghost']],
+  [19, ['boulder', 'ember', 'dart', 'dart', 'ghost', 'ghost']],
 ];
 
 // Rock layouts, one per field. Each is a test (x, y, W, H) → is this cell rock? Coordinates
@@ -257,38 +256,14 @@ const disc = (x, y, W, H, cu, cv, r) => Math.hypot(x + 0.5 - cu * W, y + 0.5 - c
 const ring = (x, y, W, H, cu, cv, r, t) => { const d = Math.hypot(x + 0.5 - cu * W, y + 0.5 - cv * H), m = Math.min(W, H); return d <= r * m && d >= r * m - t; };
 const vbar = (x, y, W, H, u, v0, v1) => Math.abs(x + 0.5 - u * W) <= 0.5 && V(y, H) >= v0 && V(y, H) <= v1;
 const hbar = (x, y, W, H, v, u0, u1) => Math.abs(y + 0.5 - v * H) <= 0.5 && U(x, W) >= u0 && U(x, W) <= u1;
-const LAYOUTS = [
-  /* 1 Open      */ () => false,
-  /* 2 Stone     */ (x, y, W, H) => disc(x, y, W, H, 0.5, 0.5, 0.09),
-  /* 3 Posts     */ (x, y, W, H) => vbar(x, y, W, H, 0.33, 0.3, 0.7) || vbar(x, y, W, H, 0.67, 0.3, 0.7),
-  /* 4 Corners   */ (x, y, W, H) => (U(x, W) < 0.16 || U(x, W) > 0.84) && (V(y, H) < 0.13 || V(y, H) > 0.87),
-  /* 5 Plus      */ (x, y, W, H) => vbar(x, y, W, H, 0.5, 0.3, 0.7) || hbar(x, y, W, H, 0.5, 0.3, 0.7),
-  /* 6 Halo      */ (x, y, W, H) => ring(x, y, W, H, 0.5, 0.5, 0.24, 1.2) && Math.abs(Math.abs(x + 0.5 - W / 2) - Math.abs(y + 0.5 - H / 2)) > 2,
-  /* 7 Steps     */ (x, y, W, H) => [0.25, 0.5, 0.75].some(k => box(x, y, W, H, k - 0.06, k - 0.05, k + 0.06, k + 0.05)),
-  /* 8 Shelves   */ (x, y, W, H) => hbar(x, y, W, H, 0.3, 0.1, 0.55) || hbar(x, y, W, H, 0.5, 0.45, 0.9) || hbar(x, y, W, H, 0.7, 0.1, 0.55),
-  /* 9 Diamond   */ (x, y, W, H) => Math.abs(U(x, W) - 0.5) / 0.14 + Math.abs(V(y, H) - 0.5) / 0.14 <= 1,
-  /* 10 Studs    */ (x, y, W, H) => x % 6 < 2 && y % 6 < 2 && x > 2 && y > 2 && x < W - 3 && y < H - 3,
-  /* 11 H        */ (x, y, W, H) => vbar(x, y, W, H, 0.3, 0.25, 0.75) || vbar(x, y, W, H, 0.7, 0.25, 0.75) || hbar(x, y, W, H, 0.5, 0.3, 0.7),
-  /* 12 Frame    */ (x, y, W, H) => (vbar(x, y, W, H, 0.25, 0.25, 0.75) || vbar(x, y, W, H, 0.75, 0.25, 0.75) || hbar(x, y, W, H, 0.25, 0.25, 0.75) || hbar(x, y, W, H, 0.75, 0.25, 0.75)) && !(Math.abs(U(x, W) - 0.5) < 0.06 || Math.abs(V(y, H) - 0.5) < 0.06),
-  /* 13 Elbows   */ (x, y, W, H) => box(x, y, W, H, 0.15, 0.15, 0.4, 0.2) || box(x, y, W, H, 0.15, 0.15, 0.2, 0.4) || box(x, y, W, H, 0.6, 0.8, 0.85, 0.85) || box(x, y, W, H, 0.8, 0.6, 0.85, 0.85),
-  /* 14 Twins    */ (x, y, W, H) => W > H ? (ring(x, y, W, H, 0.3, 0.5, 0.2, 1.2) || ring(x, y, W, H, 0.7, 0.5, 0.2, 1.2)) && Math.abs(V(y, H) - 0.5) > 0.08 : (ring(x, y, W, H, 0.5, 0.3, 0.2, 1.2) || ring(x, y, W, H, 0.5, 0.7, 0.2, 1.2)) && Math.abs(U(x, W) - 0.5) > 0.1,
-  /* 15 Zigzag   */ (x, y, W, H) => { const k = Math.floor(U(x, W) * 6); return U(x, W) > 0.1 && U(x, W) < 0.9 && Math.abs(V(y, H) - (k % 2 ? 0.42 : 0.58)) * H < 0.6; },
-  /* 16 Isles    */ (x, y, W, H) => [[0.25, 0.3], [0.7, 0.22], [0.5, 0.55], [0.22, 0.75], [0.78, 0.7]].some(([cu, cv]) => disc(x, y, W, H, cu, cv, 0.06)),
-  /* 17 Hash     */ (x, y, W, H) => (vbar(x, y, W, H, 0.38, 0.2, 0.8) || vbar(x, y, W, H, 0.62, 0.2, 0.8) || hbar(x, y, W, H, 0.38, 0.2, 0.8) || hbar(x, y, W, H, 0.62, 0.2, 0.8)) && Math.abs(U(x, W) - 0.5) > 0.05 && Math.abs(V(y, H) - 0.5) > 0.05,
-  /* 18 Comb     */ (x, y, W, H) => [0.2, 0.4, 0.6, 0.8].some(u => vbar(x, y, W, H, u, 0, 0.45)),
-  /* 19 Teeth    */ (x, y, W, H) => [0.2, 0.6].some(u => vbar(x, y, W, H, u, 0, 0.55)) || [0.4, 0.8].some(u => vbar(x, y, W, H, u, 0.45, 1)),
-  /* 20 Pillars  */ (x, y, W, H) => [0.25, 0.5, 0.75].some(u => [0.25, 0.5, 0.75].some(v => disc(x, y, W, H, u, v, 0.035))),
-  /* 21 X        */ (x, y, W, H) => (Math.abs(U(x, W) - V(y, H)) * Math.min(W, H) < 0.7 || Math.abs(U(x, W) + V(y, H) - 1) * Math.min(W, H) < 0.7) && Math.abs(U(x, W) - 0.5) > 0.08 && U(x, W) > 0.15 && U(x, W) < 0.85,
-  /* 22 Rooms    */ (x, y, W, H) => (vbar(x, y, W, H, 0.5, 0.05, 0.95) || hbar(x, y, W, H, 0.5, 0.05, 0.95)) && !(Math.abs(V(y, H) - 0.25) < 0.05 || Math.abs(V(y, H) - 0.75) < 0.05 || Math.abs(U(x, W) - 0.25) < 0.05 || Math.abs(U(x, W) - 0.75) < 0.05),
-  /* 23 Hourglass*/ (x, y, W, H) => Math.abs(U(x, W) - 0.5) < 0.32 * Math.abs(V(y, H) - 0.5) && Math.abs(V(y, H) - 0.5) > 0.12 && Math.abs(V(y, H) - 0.5) < 0.38,
-  /* 24 Dashes   */ (x, y, W, H) => [[0.25, [[0.08, 0.3], [0.4, 0.6], [0.7, 0.92]]], [0.5, [[0.22, 0.45], [0.55, 0.78]]], [0.75, [[0.08, 0.3], [0.4, 0.6], [0.7, 0.92]]]].some(([v, segs]) => segs.some(([a, b]) => hbar(x, y, W, H, v, a, b))),
-  /* 25 Crosses  */ (x, y, W, H) => [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]].some(([cu, cv]) => (Math.abs(x + 0.5 - cu * W) <= 0.5 && Math.abs(y + 0.5 - cv * H) <= 3) || (Math.abs(y + 0.5 - cv * H) <= 0.5 && Math.abs(x + 0.5 - cu * W) <= 3)),
-  /* 26 Target   */ (x, y, W, H) => (ring(x, y, W, H, 0.5, 0.5, 0.36, 1.2) || ring(x, y, W, H, 0.5, 0.5, 0.18, 1.2)) && Math.abs(x + 0.5 - W / 2) > 1.5,
-  /* 27 Spiral   */ (x, y, W, H) => hbar(x, y, W, H, 0.2, 0.2, 0.8) || vbar(x, y, W, H, 0.8, 0.2, 0.8) || hbar(x, y, W, H, 0.8, 0.35, 0.8) || vbar(x, y, W, H, 0.35, 0.4, 0.8) || hbar(x, y, W, H, 0.4, 0.35, 0.62),
-  /* 28 Gates    */ (x, y, W, H) => [0.25, 0.5, 0.75].some((v, i) => hbar(x, y, W, H, v, 0.05, 0.95) && Math.abs(U(x, W) - [0.2, 0.8, 0.5][i]) > 0.09),
-  /* 29 Maze     */ (x, y, W, H) => [0.2, 0.4, 0.6, 0.8].some((u, i) => vbar(x, y, W, H, u, i % 2 ? 0.2 : 0, i % 2 ? 1 : 0.8)),
-  /* 30 Citadel  */ (x, y, W, H) => { const u = U(x, W), v = V(y, H), on = (k, n, c) => Math.abs(k + 0.5 - c * n) <= 0.5; const wall = (u >= 0.2 && u <= 0.8 && v >= 0.2 && v <= 0.8) && (on(x, W, 0.22) || on(x, W, 0.78) || on(y, H, 0.22) || on(y, H, 0.78)) && Math.abs(u - 0.5) > 0.07 && Math.abs(v - 0.5) > 0.07; const keep = (on(x, W, 0.5) && Math.abs(v - 0.5) < 0.12) || (on(y, H, 0.5) && Math.abs(u - 0.5) < 0.12); return wall || keep; },
-];
+// Most fields are open: the sparks are the challenge. Rocks show up only on the last
+// field of each tier, as a twist to finish it.
+const OPEN = () => false;
+const LAYOUTS = Array.from({ length: LEVELS }, () => OPEN);
+LAYOUTS[5 - 1]  = /* Stone   */ (x, y, W, H) => disc(x, y, W, H, 0.5, 0.5, 0.09);
+LAYOUTS[10 - 1] = /* Posts   */ (x, y, W, H) => vbar(x, y, W, H, 0.33, 0.3, 0.7) || vbar(x, y, W, H, 0.67, 0.3, 0.7);
+LAYOUTS[15 - 1] = /* Isles   */ (x, y, W, H) => [[0.25, 0.3], [0.7, 0.22], [0.5, 0.55], [0.22, 0.75], [0.78, 0.7]].some(([cu, cv]) => disc(x, y, W, H, cu, cv, 0.06));
+LAYOUTS[20 - 1] = /* Pillars */ (x, y, W, H) => [0.25, 0.5, 0.75].some(u => [0.25, 0.5, 0.75].some(v => disc(x, y, W, H, u, v, 0.035)));
 
 function levelSpec(n) {
   const t = Math.min(1, (n - 1) / (LEVELS - 1));
