@@ -1,0 +1,36 @@
+# Design pillars
+
+Each game has two or three pillars: the feelings and core elements it exists to deliver
+(after [A Short Guide to Game Design](https://ch0m5.github.io/Game-Design-Pillars/)).
+They are a filter. A new idea that serves the pillars can go in; one that works against
+them stays out, however good it sounds on its own.
+
+## Rules every game follows
+
+- **The core action is fun by itself.** One verb (swipe, steer, jump, fill a cell) is
+  polished before anything is added around it.
+- **Same input, same result.** Rules behave the same every time, so players can learn and
+  plan. No hidden dice on things the player controls.
+- **Teach by showing.** Use a one-line goal on the menu, visual cues in the game (rings,
+  ghost swipes, key guides, color-coded hazards) and feedback on every action (sound,
+  flash, particles, popups). Avoid walls of text.
+- **Fair difficulty.** Ramp up gradually, punish mistakes in proportion, and make rewards
+  match the risk. A CPU opponent can be beaten by playing well, not by luck.
+- **The player stays in control.** Pause with P/Esc, pause automatically when the tab or
+  window loses focus, restart quickly, and never trap the player in long unskippable moments.
+- **Play anywhere.** Mouse, touch and keyboard all work, and the layout works on a phone.
+
+## Per game
+
+| Game | Pillars | Out of scope |
+|------|---------|--------------|
+| **Shatter** | Smashing pictures apart into satisfying dots · Swarms of balls that snowball into chaos · Short levels you can retry instantly | Story, upgrade shops |
+| **Coil** | Tension that rises as you grow and speed up · Split-second risk vs reward (gold gems fade) · One-key restart | Levels, power-up clutter |
+| **Boing** | A springy, weighty ball that feels good to roll and bounce · Every level teaches one new thing, then combines it with earlier ones · Generous checkpoints and instant respawn | Enemies you fight, timers that fail you |
+| **Sudoku** | Pure logic: every puzzle has exactly one solution · A calm pace with no pressure (the timer is only a record) · Tools that help without solving it for you (notes, 3 hints, undo) | Lives, timed modes, ads for hints |
+| **Spot Kick** | Mind games: read the lean, sell the dummy · Skill expressed in one swipe (placement, power, curl) · Five-kick drama, then sudden death | Full football matches, player stats |
+| **Ping** | Rallies that build in speed and tension · Curving the ball as the skill that beats the CPU · A fair CPU that misjudges good shots | Doubles, tournament ladders |
+| **Corral** | Carving up space under pressure · Risk of a fence snapping while it grows · Big payoffs for trapping sparks in tight pens | Shooting, free-roaming avatar |
+| **Forehead** | Laughter with friends in the room · Zero setup: open, tilt, play · Short rounds | Accounts, online play |
+| **Flaggle** | A daily ritual that's the same puzzle for everyone · Deduction from partial information (blur, color) · Shareable results | Unlimited replays of the daily |
+| **Asteroids** | Momentum: drift, thrust and inertia · Clearing waves under rising pressure · Arcade-pure scoring | Upgrades, bosses |

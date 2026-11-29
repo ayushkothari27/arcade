@@ -378,7 +378,7 @@ function markCleared(n) { try { const c = loadCleared(); c.add(n); localStorage.
 // ─────────────────────────────────────────────────
 //  GAME STATE
 // ─────────────────────────────────────────────────
-let state = 'menu';   // menu | playing | cleared | over
+let state = 'menu';   // menu | playing | paused | cleared | over
 const G = {
   level: 1, score: 0, hearts: 3,
   cols: 0, rows: 0, grid: null, fillAt: null, interior: 0, filled: 0,
@@ -699,7 +699,7 @@ function showMenu() {
     </div>
     ${levelsHTML()}
     <button class="btn">Play field ${pickedLevel}</button>
-    <p class="hint">${best ? `Best <span class="best">${best.toLocaleString()}</span> · ` : ''}M to mute</p>
+    <p class="hint">${best ? `Best <span class="best">${best.toLocaleString()}</span> · ` : ''}P to pause · M to mute</p>
   `, () => newGame(pickedLevel));
   wireLevels();
 }
@@ -861,8 +861,36 @@ canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (state === 
 $('orient').addEventListener('click', e => { e.stopPropagation(); flipOrient(); });
 $('orient').addEventListener('pointerdown', e => e.stopPropagation());
 
+// Pause: P / Esc, or automatically when you switch away, so a fence isn't snapped (and
+// the clock isn't running) while you're not looking.
+let pausedAt = 0;
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused';
+  pausedAt = now();
+  pointer = null;
+  showCard(`
+    <h1>Paused</h1>
+    <p class="sub">Field ${G.level} · ${G.score.toLocaleString()} points</p>
+    <div class="btns" style="display:flex;gap:0.6rem;justify-content:center">
+      <button class="btn">Resume</button>
+      <button class="btn ghost" id="quitBtn" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09)">Quit</button>
+    </div>
+  `, resume);
+  $('quitBtn').addEventListener('click', e => { e.stopPropagation(); showMenu(); });
+}
+function resume() {
+  if (state !== 'paused') return;
+  G.levelStart += now() - pausedAt;   // paused time doesn't eat into the time bonus
+  state = 'playing';
+  hideCard();
+}
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
 window.addEventListener('keydown', e => {
   if (e.key === 'm' || e.key === 'M') { muted = !muted; return; }
+  if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { state === 'paused' ? resume() : pause(); return; }
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     if (cardAction && !overlay.classList.contains('hidden')) runCardAction();
@@ -1047,7 +1075,7 @@ function frame(ms) {
   const t = ms / 1000;
   const dt = last ? Math.min(t - last, 1 / 30) : 1 / 60;   // clamp so a background tab doesn't teleport sparks
   last = t;
-  for (const s of G.sparks) moveSpark(s, dt);   // sparks keep bouncing behind the cards too
+  if (state !== 'paused') for (const s of G.sparks) moveSpark(s, dt);   // sparks keep bouncing behind the cards too
   if (state === 'playing') updateFence(dt);
   draw();
   requestAnimationFrame(frame);

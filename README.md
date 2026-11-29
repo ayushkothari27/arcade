@@ -14,3 +14,5 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 | **Forehead** | `forehead/` | Party guessing game: phone on your forehead, friends describe the footballer, tilt to score |
 | **Flaggle** | `flaggle/` | Daily flag-guessing puzzle (Wordle-style) |
 | **Asteroids** | `asteroids/` | Canvas-based Asteroids with touch controls |
+
+Design pillars for each game, and the rules they all follow, are in [DESIGN.md](DESIGN.md).

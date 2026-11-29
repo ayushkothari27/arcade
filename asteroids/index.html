@@ -452,7 +452,8 @@ class Popup {
 // ─────────────────────────────────────────────────
 //  GAME STATE
 // ─────────────────────────────────────────────────
-let gstate    = 'start'; // start | playing | dead | levelup | gameover
+let gstate    = 'start'; // start | playing | dead | levelup | paused | gameover
+let pausedFrom = null;
 let score     = 0;
 let hiScore   = parseInt(localStorage.getItem('ast_hi') || '0');
 let lives     = 3;
@@ -506,16 +507,35 @@ window.addEventListener('keydown', e => {
   const nav = ['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   if (nav.includes(e.code)) e.preventDefault();
 
+  if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
   if (e.code === 'Space') {
     ensureAudio();
+    if (gstate === 'paused') { togglePause(); return; }
     if (gstate === 'start' || gstate === 'gameover') startGame();
     else if (gstate === 'playing') tryShoot();
   }
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
+// Pause: P / Esc, and automatically when the window loses focus (held keys are released
+// so the ship doesn't keep thrusting while you're away). Tap or Space resumes.
+function releaseInput() {
+  for (const k in keys) keys[k] = false;
+  for (const k in touch) touch[k] = false;
+  setThruster(false);
+}
+function togglePause() {
+  if (gstate === 'paused') { gstate = pausedFrom; pausedFrom = null; return; }
+  if (gstate !== 'playing' && gstate !== 'dead' && gstate !== 'levelup') return;
+  pausedFrom = gstate; gstate = 'paused';
+  releaseInput();
+}
+window.addEventListener('blur', () => { releaseInput(); if (gstate !== 'paused') togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && gstate !== 'paused') togglePause(); });
+
 canvas.addEventListener('pointerdown', () => {
   ensureAudio();
+  if (gstate === 'paused') { togglePause(); return; }
   if (gstate === 'start' || gstate === 'gameover') startGame();
 });
 
@@ -562,6 +582,7 @@ function update(dt) {
   particles.forEach(p => p.update(dt)); particles = particles.filter(p => p.alive);
   popups.forEach(p => p.update(dt));    popups    = popups.filter(p => p.alive);
 
+  if (gstate === 'paused') return;
   if (gstate === 'start') {
     asteroids.forEach(a => a.update(dt));
     return;
@@ -691,8 +712,9 @@ function draw() {
   // Game objects
   asteroids.forEach(a => a.draw());
 
-  if (gstate === 'playing' || gstate === 'dead' || gstate === 'levelup') {
-    if (gstate !== 'dead') bullets.forEach(b => b.draw());
+  const shown = gstate === 'paused' ? pausedFrom : gstate;
+  if (shown === 'playing' || shown === 'dead' || shown === 'levelup') {
+    if (shown !== 'dead') bullets.forEach(b => b.draw());
     ship.draw();
   }
 
@@ -700,8 +722,19 @@ function draw() {
   popups.forEach(p => p.draw());
 
   // HUD
-  if (gstate === 'playing' || gstate === 'dead' || gstate === 'levelup') {
+  if (shown === 'playing' || shown === 'dead' || shown === 'levelup') {
     drawHUD();
+  }
+
+  if (gstate === 'paused') {
+    drawOverlay(0.55);
+    ctx.textAlign = 'center';
+    ctx.font = `700 ${Math.min(54, W * 0.1)}px "Space Grotesk", sans-serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('PAUSED', W / 2, H / 2 - 10);
+    ctx.font = '500 15px "Space Grotesk", sans-serif';
+    ctx.fillStyle = C.muted;
+    ctx.fillText('Press P, Space or tap to resume', W / 2, H / 2 + 26);
   }
 
   // ── Start screen ──
@@ -719,7 +752,7 @@ function draw() {
 
     ctx.font = '400 15px "Space Grotesk", sans-serif';
     ctx.fillStyle = C.muted;
-    ctx.fillText('Arrow keys / WASD · Space to shoot', W / 2, H / 2 - 8);
+    ctx.fillText('Arrow keys / WASD · Space to shoot · P to pause', W / 2, H / 2 - 8);
 
     ctx.font = '600 18px "Space Grotesk", sans-serif';
     ctx.fillStyle = C.white;
