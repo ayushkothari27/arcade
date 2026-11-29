@@ -145,6 +145,8 @@
       font-size: 0.62rem; line-height: 18px;
     }
     .tool:disabled { opacity: 0.35; cursor: default; }
+    .tool kbd { display: none; position: absolute; top: 4px; left: 7px; font: inherit; font-size: 0.56rem; color: rgba(156,163,175,0.7); }
+    .keys .tool kbd { display: block; }
 
     .pad {
       width: calc(var(--cell) * 9 + 6px);
@@ -260,16 +262,16 @@
   <div class="board" id="board" role="grid" aria-label="Sudoku board"></div>
   <div class="tools">
     <button class="tool" id="undoBtn" title="Undo (Ctrl+Z)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>UNDO</button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>UNDO<kbd>U</kbd></button>
     <button class="tool" id="eraseBtn" title="Erase (Backspace)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>ERASE</button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>ERASE<kbd>E</kbd></button>
     <button class="tool" id="notesBtn" title="Notes (N)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>NOTES</button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>NOTES<kbd>N</kbd></button>
     <button class="tool" id="hintBtn" title="Hint (H)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/></svg>HINT<span class="count" id="hintCount">3</span></button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/></svg>HINT<kbd>H</kbd><span class="count" id="hintCount">3</span></button>
   </div>
   <div class="pad" id="pad"></div>
-  <div class="hint-line" id="keysHint">Arrows to move · 1–9 to fill · N notes · H hint · Esc menu</div>
+  <div class="hint-line" id="keysHint">Arrows/WASD move · Tab next empty · 1–9 fill · Shift+1–9 note · E erase · U undo · Esc menu</div>
 </main>
 
 <div id="overlay"><div class="card" id="card"></div></div>
@@ -656,7 +658,7 @@ function showMenu() {
     setTimeout(() => newGame(b.dataset.level), 20);
   }));
   card.querySelector('#checkToggle').addEventListener('change', e => { showMistakes = e.target.checked; save('sudoku-check', showMistakes); render(); });
-  card.insertAdjacentHTML('beforeend', `<p class="foot">Puzzles are generated fresh each time and always have exactly one solution.</p>`);
+  card.insertAdjacentHTML('beforeend', `<p class="foot">Puzzles are generated fresh each time and always have exactly one solution.${matchMedia('(pointer: coarse)').matches ? '' : '<br>Keys: 1 · 2 · 3 to pick a level, Enter to resume'}</p>`);
 }
 
 function showWin(isBest, best) {
@@ -683,19 +685,52 @@ document.getElementById('eraseBtn').addEventListener('click', erase);
 document.getElementById('notesBtn').addEventListener('click', () => { notesMode = !notesMode; render(); });
 document.getElementById('hintBtn').addEventListener('click', hint);
 
+function nextEmpty(from, step) {
+  for (let k = 1; k <= 81; k++) {
+    const i = (from + step * k + 81 * 2) % 81;
+    if (!S.values[i]) return i;
+  }
+  return from;
+}
+
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (overlay.classList.contains('hidden')) showMenu(); else if (S && !S.done) { paused = false; hideCard(); } return; }
+  if (e.metaKey && e.key !== 'z' && e.key !== 'Z') return;   // leave browser shortcuts alone
+  const menuOpen = !overlay.classList.contains('hidden');
+  if (e.key === 'Escape') {
+    if (!menuOpen) showMenu(); else if (S && !S.done) { paused = false; hideCard(); render(); }
+    return;
+  }
+  // Menu: 1/2/3 picks a difficulty, Enter resumes or starts.
+  if (menuOpen) {
+    const lv = { Digit1: 'easy', Digit2: 'medium', Digit3: 'hard', Numpad1: 'easy', Numpad2: 'medium', Numpad3: 'hard' }[e.code];
+    const btn = lv && card.querySelector(`.level[data-level="${lv}"]`);
+    if (btn) { e.preventDefault(); btn.click(); return; }
+    if (e.key === 'Enter') { const b = card.querySelector('.btn'); if (b) { e.preventDefault(); b.click(); } }
+    return;
+  }
   if (!S || paused) return;
   const r = ROW(sel), c = COL(sel);
-  const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
-  if (move) { e.preventDefault(); sel = ((r + move[0] + 9) % 9) * 9 + (c + move[1] + 9) % 9; render(); return; }
-  if (/^[1-9]$/.test(e.key)) { input(+e.key); return; }
-  if (e.code && /^Numpad[1-9]$/.test(e.code)) { input(+e.code.slice(6)); return; }
-  if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { erase(); return; }
-  if (e.key === 'n' || e.key === 'N') { notesMode = !notesMode; render(); return; }
-  if (e.key === 'h' || e.key === 'H') { hint(); return; }
-  if ((e.key === 'z' || e.key === 'Z') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); undo(); }
+  const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], w: [-1, 0], s: [1, 0], a: [0, -1], d: [0, 1] }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (move && !e.ctrlKey) { e.preventDefault(); sel = ((r + move[0] + 9) % 9) * 9 + (c + move[1] + 9) % 9; render(); return; }
+  if (e.key === 'Tab') { e.preventDefault(); sel = nextEmpty(sel, e.shiftKey ? -1 : 1); render(); return; }
+  // Digits by physical key, so Shift+digit works (Shift = pencil a note).
+  const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || '') || (/^[1-9]$/.test(e.key) ? [0, e.key] : null);
+  if (m) {
+    e.preventDefault();
+    const d = +m[1];
+    if (e.shiftKey || e.altKey) { const was = notesMode; notesMode = true; input(d); notesMode = was; render(); }
+    else input(d);
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0' || k === 'e' || e.key === ' ') { e.preventDefault(); erase(); return; }
+  if (k === 'n') { notesMode = !notesMode; render(); return; }
+  if (k === 'h') { hint(); return; }
+  if (k === 'u' || (k === 'z' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); undo(); }
 });
+
+// Buttons never keep focus, so Space/Enter always go to the board.
+document.querySelectorAll('.tool, .num').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
 
 let lastTick = performance.now();
 setInterval(() => {
@@ -711,6 +746,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) persi
 window.addEventListener('pagehide', persist);
 
 if (matchMedia('(pointer: coarse)').matches) document.getElementById('keysHint').style.display = 'none';
+else document.body.classList.add('keys');
 
 // Pick up an unfinished game, else start with a fresh easy board behind the menu.
 const saved = load('sudoku-game', null);
