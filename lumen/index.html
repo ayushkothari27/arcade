@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Lumen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+
+    #tray {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      display: none; gap: 8px; z-index: 5; align-items: center;
+    }
+    body.playing #tray { display: flex; }
+    .piece, .tool {
+      font: inherit; color: var(--text); cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface);
+      border-radius: 14px; display: flex; align-items: center; gap: 8px;
+    }
+    .piece { padding: 8px 14px 8px 10px; font-weight: 600; font-size: 0.9rem; }
+    .piece svg { width: 26px; height: 26px; }
+    .piece small { display: block; font-size: 0.65rem; font-weight: 500; color: var(--muted); letter-spacing: 0.06em; }
+    .piece.on { border-color: rgba(232,194,90,0.8); background: rgba(201,154,48,0.14); }
+    .piece.empty { opacity: 0.45; }
+    .piece.bump { animation: bump 0.3s; }
+    @keyframes bump { 30% { transform: translateX(-4px); border-color: #E0703D; } 60% { transform: translateX(4px); } }
+    .tool { padding: 10px 12px; font-size: 0.8rem; color: var(--muted); }
+    .tool:hover, .piece:hover { border-color: rgba(255,255,255,0.25); }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--yellow); border-radius: 50%; filter: blur(80px); opacity: 0.25; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--yellow); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 1.2rem; }
+    .lv {
+      aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; font-weight: 700; font-size: 1rem; cursor: pointer; position: relative;
+    }
+    .lv:hover { border-color: rgba(255,255,255,0.25); }
+    .lv.done { background: rgba(201,154,48,0.16); border-color: rgba(232,194,90,0.45); }
+    .lv.done::after { content: '●'; position: absolute; top: 4px; right: 7px; font-size: 0.5rem; color: #E8C25A; }
+    .lv.locked { opacity: 0.3; cursor: default; }
+    .lv.next { border-color: var(--yellow); }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--yellow);
+      color: #1A1A2E; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tray">
+  <button class="piece" id="p-m" title="Mirror (1)">
+    <svg viewBox="0 0 26 26"><line x1="5" y1="21" x2="21" y2="5" stroke="#F9FAFB" stroke-width="3" stroke-linecap="round"/></svg>
+    <span><span id="n-m">0</span><small>MIRROR</small></span>
+  </button>
+  <button class="piece" id="p-s" title="Splitter (2)">
+    <svg viewBox="0 0 26 26"><line x1="5" y1="21" x2="21" y2="5" stroke="#5EC8E5" stroke-width="3" stroke-linecap="round" stroke-dasharray="3 3"/></svg>
+    <span><span id="n-s">0</span><small>SPLITTER</small></span>
+  </button>
+  <button class="tool" id="t-undo" title="Undo (Z)">Undo</button>
+  <button class="tool" id="t-reset" title="Reset (R)">Reset</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  LEVELS
+//  '.' floor (you can place here)  '#' wall  'g' glass (light passes, nothing can go there)
+//  '>' '<' '^' 'v' lamp  'B' bulb  'F' fuse (must stay dark)  '/' '\' fixed mirror
+//  m / s: mirrors and splitters you are given. Each level was checked by a solver: it
+//  can be solved, it needs every piece, and the placement that lights it is unique.
+// ─────────────────────────────────────────────────
+const LEVELS = [
+  { m: 1, s: 0, tip: 'Tap a tile to place a mirror. Tap it again to turn it.', grid: [
+    '...v#', '.....', '.....', '.....', '....B'] },
+  { m: 1, s: 0, grid: [
+    '.....', 'B....', '.....', '.....', '.#.^.'] },
+  { m: 2, s: 0, tip: 'Walls stop light. Find a way around.', grid: [
+    '.....', '>....', '.....', '#....', '.....', 'B.#..'] },
+  { m: 2, s: 0, grid: [
+    '.....', '#....', '.....', '.#...', '.....', '.B#^.'] },
+  { m: 3, s: 0, grid: [
+    '......', '..#.B.', '.#..#.', '...#..', '.....<', '......', '......'] },
+  { m: 3, s: 0, grid: [
+    '.#.#B.', '..#...', '....#.', '.....<', '......', '....#.', '....#.'] },
+  { m: 3, s: 0, tip: 'Bolted mirrors are fixed. Work with them.', grid: [
+    '......', '......', '.#....', '#.....', '.../..', '..\\...', 'B..^..'] },
+  { m: 3, s: 0, grid: [
+    '..\\...', '....#B', '.....#', '.....<', '...#..', '......', '..../.'] },
+  { m: 3, s: 0, tip: 'Keep the red fuses dark. Light passes through glass.', grid: [
+    '....F.', '......', '.g....', '.g...<', '......', 'F..g.g', '...#g.', 'B.#.#.'] },
+  { m: 3, s: 0, grid: [
+    'F.g..g', '..g...', '#.....', '......', '.g#..#', '.....<', '...FFB', 'g.g...'] },
+  { m: 2, s: 1, tip: 'A splitter lets light through and reflects it too.', grid: [
+    '#.B...', '......', '......', '......', '..#...', '......', '..B^#.'] },
+  { m: 2, s: 1, grid: [
+    '.BB.v.', '......', '..##..', '......', '......', '......', '##....'] },
+  { m: 3, s: 1, grid: [
+    '..F.B.', '#B..#.', '...F..', '......', '.....<', '#.\\...', '......', '...../'] },
+  { m: 3, s: 1, grid: [
+    '/.....', '....#.', '......', '...#..', '......', '.....<', 'B.F#..', '....#B'] },
+  { m: 3, s: 2, tip: 'Three bulbs. Two splitters.', grid: [
+    '.....B', '##...B', '...#..', '...#F.', '..#...', 'B.....', '>.....', '....#.'] },
+  { m: 3, s: 2, grid: [
+    '.....g', '#.#...', 'B.FF.#', 'BB....', '.#....', '......', '.#....', '....^.'] },
+];
+
+// ─────────────────────────────────────────────────
+//  FIELD
+// ─────────────────────────────────────────────────
+const FW = 400, FH = 680;
+const BOARD_TOP = 112, BOARD_H = 470, BOARD_W = 372;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const tray = document.getElementById('tray');
+let W, H, DPR, scale = 1, ox = 0, oy = 0;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  scale = Math.min(W / FW, H / FH);
+  ox = (W - FW * scale) / 2; oy = (H - FH * scale) / 2;
+  layout();
+}
+window.addEventListener('resize', resize);
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  place:  () => tone(660, 0.06, { type: 'square', vol: 0.03 }),
+  turn:   () => tone(520, 0.05, { type: 'square', vol: 0.03 }),
+  lift:   () => tone(330, 0.07, { type: 'triangle', vol: 0.05, to: 220 }),
+  nope:   () => tone(140, 0.12, { type: 'sawtooth', vol: 0.05 }),
+  bulb:   (i) => tone([784, 988, 1175][i % 3], 0.25, { type: 'sine', vol: 0.09 }),
+  fuse:   () => { tone(90, 0.25, { type: 'sawtooth', vol: 0.07 }); tone(1400, 0.05, { type: 'square', vol: 0.02 }); },
+  solved: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, { type: 'sine', vol: 0.09, delay: i * 0.07 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let solved = new Set(load('lumen-solved', []));
+const unlocked = i => i === 0 || solved.has(i - 1) || solved.has(i);
+
+// ─────────────────────────────────────────────────
+//  BEAM
+// ─────────────────────────────────────────────────
+const DIRS = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], 'v': [0, 1] };
+const refl = (o, [dx, dy]) => o === '/' ? [-dy, -dx] : [dy, dx];
+
+// Traces every ray from the lamps. Returns polylines (in cell units) plus what got lit.
+function trace(L, place) {
+  const { grid, cols, rows } = L;
+  const lines = [], litBulbs = new Set(), litFuses = new Set();
+  const seen = new Set();
+  const rays = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const c = grid[y][x];
+    if (DIRS[c]) rays.push({ x, y, d: DIRS[c], from: [x + 0.5, y + 0.5] });
+  }
+  let guard = 0;
+  while (rays.length && guard++ < 200) {
+    let { x, y, d, from } = rays.pop();
+    const pts = [from];
+    while (true) {
+      const nx = x + d[0], ny = y + d[1];
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) { pts.push([x + 0.5 + d[0] * 0.5, y + 0.5 + d[1] * 0.5]); break; }
+      x = nx; y = ny;
+      const key = `${x},${y},${d}`;
+      if (seen.has(key)) { pts.push([x + 0.5, y + 0.5]); break; }
+      seen.add(key);
+      const c = grid[y][x];
+      if (c === '#' || DIRS[c]) { pts.push([x + 0.5 - d[0] * 0.5, y + 0.5 - d[1] * 0.5]); break; }
+      if (c === 'B') { litBulbs.add(`${x},${y}`); pts.push([x + 0.5 - d[0] * 0.18, y + 0.5 - d[1] * 0.18]); break; }
+      if (c === 'F') { litFuses.add(`${x},${y}`); pts.push([x + 0.5 - d[0] * 0.18, y + 0.5 - d[1] * 0.18]); break; }
+      if (c === 'g') continue;
+      let piece = null;
+      if (c === '/' || c === '\\') piece = { k: 'm', o: c };
+      else if (place[`${x},${y}`]) piece = place[`${x},${y}`];
+      if (!piece) continue;
+      pts.push([x + 0.5, y + 0.5]);
+      if (piece.k === 's') rays.push({ x, y, d, from: [x + 0.5, y + 0.5] });
+      d = refl(piece.o, d);
+    }
+    lines.push(pts);
+  }
+  return { lines, litBulbs, litFuses };
+}
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+let state = 'menu';   // menu | playing | paused | solved
+let L = null;         // current level
+let place = {};       // "x,y" -> { k: 'm'|'s', o: '/'|'\\' }
+let history = [];
+let sel = 'm';
+let beam = null;
+let cursor = null;    // keyboard cursor [x, y], shown once a key is used
+let time = 0, solvedAt = 0, fuseFlash = 0;
+let parts = [];
+let litBefore = new Set();
+
+function loadLevel(i) {
+  const def = LEVELS[i];
+  L = { i, ...def, grid: def.grid.map(r => [...r]), cols: def.grid[0].length, rows: def.grid.length };
+  L.cs = Math.floor(Math.min(BOARD_W / L.cols, BOARD_H / L.rows, 64));
+  L.gx = (FW - L.cs * L.cols) / 2;
+  L.gy = BOARD_TOP + (BOARD_H - L.cs * L.rows) / 2;
+  place = {}; history = [];
+  sel = 'm';
+  cursor = null;
+  parts = [];
+  litBefore = new Set();
+  retrace(true);
+  updateTray();
+  layout();
+}
+
+function counts() {
+  let m = 0, s = 0;
+  for (const k in place) place[k].k === 'm' ? m++ : s++;
+  return { m: L.m - m, s: L.s - s };
+}
+
+function retrace(quiet = false) {
+  beam = trace(L, place);
+  if (quiet) { litBefore = new Set(beam.litBulbs); return; }
+  // Feedback for bulbs that just came on, and fuses that just got hit.
+  let k = 0;
+  for (const b of beam.litBulbs) if (!litBefore.has(b)) { sfx.bulb(k++); burst(b, '#FBE3A6'); }
+  for (const f of beam.litFuses) { if (!fuseFlash) sfx.fuse(); fuseFlash = 0.6; burst(f, '#E0703D'); }
+  litBefore = new Set(beam.litBulbs);
+  const bulbs = L.grid.flat().filter(c => c === 'B').length;
+  if (state === 'playing' && beam.litBulbs.size === bulbs && beam.litFuses.size === 0) win();
+}
+
+function burst(key, color) {
+  const [x, y] = key.split(',').map(Number);
+  const cx = L.gx + (x + 0.5) * L.cs, cy = L.gy + (y + 0.5) * L.cs;
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 90;
+    parts.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6, max: 0.6, color });
+  }
+}
+
+function tap(x, y) {
+  if (state !== 'playing') return;
+  if (x < 0 || y < 0 || x >= L.cols || y >= L.rows) return;
+  if (L.grid[y][x] !== '.') { sfx.nope(); return; }
+  const key = `${x},${y}`;
+  const cur = place[key];
+  const before = { ...place };
+  if (!cur) {
+    const left = counts();
+    let k = sel;
+    if (left[k] <= 0) k = k === 'm' ? 's' : 'm';    // out of the selected kind: use the other
+    if (left[k] <= 0) { sfx.nope(); bump(sel); return; }
+    place[key] = { k, o: '/' };
+    sfx.place();
+  } else if (cur.o === '/') {
+    place[key] = { k: cur.k, o: '\\' };
+    sfx.turn();
+  } else {
+    delete place[key];
+    sfx.lift();
+  }
+  history.push(before);
+  retrace();
+  updateTray();
+}
+
+function undo() {
+  if (state !== 'playing' || !history.length) return;
+  place = history.pop();
+  sfx.lift();
+  retrace(); updateTray();
+}
+function reset() {
+  if (state !== 'playing' || !Object.keys(place).length) return;
+  history.push({ ...place });
+  place = {};
+  sfx.lift();
+  retrace(); updateTray();
+}
+
+function win() {
+  state = 'solved';
+  solvedAt = time;
+  solved.add(L.i);
+  save('lumen-solved', [...solved]);
+  sfx.solved();
+  setTimeout(() => { if (state === 'solved') showSolved(); }, 900);
+}
+
+// ─────────────────────────────────────────────────
+//  TRAY
+// ─────────────────────────────────────────────────
+const pM = document.getElementById('p-m'), pS = document.getElementById('p-s');
+function updateTray() {
+  if (!L) return;
+  const left = counts();
+  document.getElementById('n-m').textContent = left.m;
+  document.getElementById('n-s').textContent = left.s;
+  pS.style.display = L.s ? '' : 'none';
+  if (!L.s) sel = 'm';
+  pM.classList.toggle('on', sel === 'm' && L.s > 0);
+  pS.classList.toggle('on', sel === 's');
+  pM.classList.toggle('empty', left.m === 0);
+  pS.classList.toggle('empty', left.s === 0);
+}
+function bump(k) {
+  const b = k === 'm' ? pM : pS;
+  b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+}
+function layout() {
+  if (!L) return;
+  const bottom = L.gy + L.cs * L.rows;
+  tray.style.top = `${oy + (bottom + 18) * scale}px`;
+}
+pM.addEventListener('click', () => { ensureAudio(); sel = 'm'; updateTray(); });
+pS.addEventListener('click', () => { ensureAudio(); sel = 's'; updateTray(); });
+document.getElementById('t-undo').addEventListener('click', undo);
+document.getElementById('t-reset').addEventListener('click', reset);
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons) {
+  card.innerHTML = html + `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>`;
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+function firstOpen() {
+  for (let i = 0; i < LEVELS.length; i++) if (!solved.has(i)) return i;
+  return LEVELS.length - 1;
+}
+function play(i) {
+  loadLevel(i);
+  state = 'playing';
+  document.body.classList.add('playing');
+  hideCard();
+}
+function showMenu() {
+  state = 'menu';
+  document.body.classList.remove('playing');
+  const next = firstOpen();
+  loadLevel(next);
+  showCard(`
+    <h1>Lu<em>men</em></h1>
+    <p class="sub">Place mirrors to bend the light from the lamp into every bulb.</p>
+    <div class="levels">${LEVELS.map((_, i) => {
+      const cls = solved.has(i) ? 'done' : unlocked(i) ? (i === next ? 'next' : '') : 'locked';
+      return `<button class="lv ${cls}" data-lv="${i}" ${unlocked(i) ? '' : 'disabled'}>${i + 1}</button>`;
+    }).join('')}</div>
+  `, [{ label: solved.size ? `Play ${next + 1}` : 'Play', run: () => play(next) }]);
+  card.querySelectorAll('[data-lv]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); play(+b.dataset.lv);
+  }));
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Tap a tile: place → turn → remove · Keys: arrows + Space · Z undo · R reset · P pause</p>`);
+}
+function showSolved() {
+  const last = L.i === LEVELS.length - 1;
+  const all = solved.size === LEVELS.length;
+  showCard(`
+    <h1>${last && all ? 'All <em>lit</em>' : '<em>Lit</em>'}</h1>
+    <p class="sub">${last && all ? `You solved all ${LEVELS.length} levels.` : `Level ${L.i + 1} of ${LEVELS.length} solved.`}</p>
+  `, last ? [{ label: 'Levels', run: showMenu }] : [
+    { label: 'Next', run: () => play(L.i + 1) },
+    { label: 'Levels', ghost: true, run: showMenu },
+  ]);
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Space for next</p>`);
+}
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused';
+  showCard(`<h1>Paused</h1><p class="sub">Level ${L.i + 1}</p>`, [
+    { label: 'Resume', run: resume },
+    { label: 'Restart', ghost: true, run: () => play(L.i) },
+    { label: 'Levels', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function toCell(e) {
+  const lx = (e.clientX - ox) / scale, ly = (e.clientY - oy) / scale;
+  return [Math.floor((lx - L.gx) / L.cs), Math.floor((ly - L.gy) / L.cs)];
+}
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (state !== 'playing') return;
+  e.preventDefault();
+  cursor = null;
+  const [x, y] = toCell(e);
+  tap(x, y);
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  const k = e.code;
+  if (k === 'KeyP' || k === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (k === 'KeyM') { muted = !muted; return; }
+  if (state === 'solved' && (k === 'Space' || k === 'Enter' || k === 'KeyN')) {
+    e.preventDefault();
+    if (L.i < LEVELS.length - 1) play(L.i + 1); else showMenu();
+    return;
+  }
+  if (state === 'paused' && (k === 'Space' || k === 'Enter')) { e.preventDefault(); resume(); return; }
+  if (state === 'menu' && (k === 'Space' || k === 'Enter')) { e.preventDefault(); play(firstOpen()); return; }
+  if (state !== 'playing') return;
+  const mv = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }[k];
+  if (mv) {
+    e.preventDefault();
+    if (!cursor) cursor = [Math.floor(L.cols / 2), Math.floor(L.rows / 2)];
+    else cursor = [Math.max(0, Math.min(L.cols - 1, cursor[0] + mv[0])), Math.max(0, Math.min(L.rows - 1, cursor[1] + mv[1]))];
+    return;
+  }
+  if ((k === 'Space' || k === 'Enter') && cursor) { e.preventDefault(); tap(cursor[0], cursor[1]); return; }
+  if (k === 'Digit1') { sel = 'm'; updateTray(); }
+  if (k === 'Digit2' && L.s) { sel = 's'; updateTray(); }
+  if (k === 'Tab' && L.s) { e.preventDefault(); sel = sel === 'm' ? 's' : 'm'; updateTray(); }
+  if (k === 'KeyZ' || k === 'KeyU' || k === 'Backspace') undo();
+  if (k === 'KeyR') reset();
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function mirrorLine(px, py, cs, o, color, width, dash) {
+  const p = cs * 0.3;
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath();
+  if (o === '/') { ctx.moveTo(px - p, py + p); ctx.lineTo(px + p, py - p); }
+  else { ctx.moveTo(px - p, py - p); ctx.lineTo(px + p, py + p); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!L) return;
+  ctx.setTransform(DPR * scale, 0, 0, DPR * scale, DPR * ox, DPR * oy);
+  const { cs, gx, gy, cols, rows, grid } = L;
+
+  // Header.
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 26px "Fraunces", Georgia, serif';
+  ctx.fillText(`Level ${L.i + 1}`, FW / 2, 62);
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  ctx.fillStyle = fuseFlash > 0 ? '#E0703D' : 'rgba(156,163,175,0.9)';
+  const bulbs = grid.flat().filter(c => c === 'B').length;
+  const msg = fuseFlash > 0 || (beam && beam.litFuses.size) ? 'A fuse is lit: keep it dark'
+    : L.tip || `Light ${bulbs === 1 ? 'the bulb' : bulbs === 2 ? 'both bulbs' : `all ${bulbs} bulbs`}`;
+  ctx.fillText(msg, FW / 2, 84);
+
+  // Floor tiles.
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const c = grid[y][x], px = gx + x * cs, py = gy + y * cs;
+    if (c === '#') {
+      ctx.fillStyle = '#2B2E48'; rrect(px + 1, py + 1, cs - 2, cs - 2, 6); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(px + 1, py + 1, cs - 2, 5, 3); ctx.fill();
+      continue;
+    }
+    if (c === 'g') {
+      ctx.fillStyle = 'rgba(94,200,229,0.08)'; rrect(px + 2, py + 2, cs - 4, cs - 4, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(94,200,229,0.28)'; ctx.lineWidth = 1; rrect(px + 2.5, py + 2.5, cs - 5, cs - 5, 7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.moveTo(px + cs * 0.25, py + cs * 0.6); ctx.lineTo(px + cs * 0.6, py + cs * 0.25); ctx.stroke();
+      continue;
+    }
+    ctx.fillStyle = c === '.' ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.025)';
+    rrect(px + 2, py + 2, cs - 4, cs - 4, 7); ctx.fill();
+  }
+
+  // Beam (under the pieces so mirrors sit on top of it).
+  if (beam) {
+    const dashOff = -time * 40;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const pts of beam.lines) {
+      const path = () => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, gx + x * cs, gy + y * cs)); };
+      ctx.strokeStyle = 'rgba(232,194,90,0.16)'; ctx.lineWidth = cs * 0.32; path(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(251,227,166,0.9)'; ctx.lineWidth = 3; path(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 10]); ctx.lineDashOffset = dashOff; path(); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  // Objects.
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const c = grid[y][x], px = gx + x * cs, py = gy + y * cs, mx = px + cs / 2, my = py + cs / 2;
+    const key = `${x},${y}`;
+    if (DIRS[c]) {
+      const [dx, dy] = DIRS[c];
+      ctx.fillStyle = '#2F3350'; rrect(px + 5, py + 5, cs - 10, cs - 10, 9); ctx.fill();
+      ctx.strokeStyle = 'rgba(232,194,90,0.6)'; ctx.lineWidth = 1.5; rrect(px + 5.5, py + 5.5, cs - 11, cs - 11, 9); ctx.stroke();
+      ctx.save();
+      ctx.translate(mx, my); ctx.rotate(Math.atan2(dy, dx));
+      ctx.fillStyle = '#FBE3A6'; ctx.shadowColor = '#E8C25A'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.moveTo(cs * 0.26, 0); ctx.lineTo(-cs * 0.08, -cs * 0.15); ctx.lineTo(-cs * 0.08, cs * 0.15); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (c === 'B') {
+      const on = beam && beam.litBulbs.has(key);
+      const pulse = on ? 1 + Math.sin(time * 4 + x) * 0.06 : 1;
+      if (on) {
+        const rg = ctx.createRadialGradient(mx, my, 2, mx, my, cs * 0.75);
+        rg.addColorStop(0, 'rgba(251,227,166,0.55)'); rg.addColorStop(1, 'rgba(251,227,166,0)');
+        ctx.fillStyle = rg; ctx.fillRect(px - cs, py - cs, cs * 3, cs * 3);
+      }
+      ctx.fillStyle = on ? '#FBE3A6' : '#3A3D58';
+      ctx.shadowColor = '#E8C25A'; ctx.shadowBlur = on ? 22 : 0;
+      ctx.beginPath(); ctx.arc(mx, my - 2, cs * 0.22 * pulse, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = on ? '#C99A30' : '#2B2E48';
+      ctx.fillRect(mx - cs * 0.1, my + cs * 0.15, cs * 0.2, cs * 0.12);
+      ctx.strokeStyle = on ? 'rgba(160,110,20,0.7)' : 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(mx - cs * 0.07, my); ctx.lineTo(mx - cs * 0.03, my - cs * 0.08); ctx.lineTo(mx + cs * 0.03, my); ctx.lineTo(mx + cs * 0.07, my - cs * 0.08); ctx.stroke();
+    } else if (c === 'F') {
+      const hit = beam && beam.litFuses.has(key);
+      const flick = hit ? 0.6 + 0.4 * Math.sin(time * 30) : 1;
+      ctx.save(); ctx.translate(mx, my);
+      ctx.fillStyle = hit ? `rgba(224,112,61,${flick})` : 'rgba(200,87,46,0.55)';
+      ctx.shadowColor = '#E0703D'; ctx.shadowBlur = hit ? 24 : 6;
+      const r = cs * 0.24;
+      ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.8, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.8, 0); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
+      ctx.restore();
+    } else if (c === '/' || c === '\\') {
+      ctx.fillStyle = 'rgba(255,255,255,0.05)'; rrect(px + 6, py + 6, cs - 12, cs - 12, 8); ctx.fill();
+      mirrorLine(mx, my, cs, c, '#B4B8CC', 5);
+      // Bolts mark it as fixed.
+      ctx.fillStyle = '#6B7090';
+      for (const [bx, by] of [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
+        ctx.beginPath(); ctx.arc(px + cs * bx, py + cs * by, 2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (place[key]) {
+      const p = place[key];
+      if (p.k === 'm') {
+        ctx.shadowColor = '#6366F1'; ctx.shadowBlur = 10;
+        mirrorLine(mx, my, cs, p.o, '#F9FAFB', 5);
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.fillStyle = 'rgba(94,200,229,0.1)'; rrect(px + 5, py + 5, cs - 10, cs - 10, 8); ctx.fill();
+        ctx.shadowColor = '#5EC8E5'; ctx.shadowBlur = 10;
+        mirrorLine(mx, my, cs, p.o, '#5EC8E5', 4, [5, 4]);
+        ctx.shadowBlur = 0;
+      }
+    }
+  }
+
+  // Keyboard cursor.
+  if (cursor && state === 'playing') {
+    ctx.strokeStyle = 'rgba(232,194,90,0.85)'; ctx.lineWidth = 2;
+    rrect(gx + cursor[0] * cs + 2, gy + cursor[1] * cs + 2, cs - 4, cs - 4, 8); ctx.stroke();
+  }
+
+  // Sparks.
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Solved: the whole board glows briefly.
+  if (state === 'solved') {
+    const k = Math.min(1, (time - solvedAt) / 0.5);
+    ctx.strokeStyle = `rgba(232,194,90,${0.8 * (1 - k * 0.5)})`;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#E8C25A'; ctx.shadowBlur = 20 * k;
+    rrect(gx - 6 - k * 4, gy - 6 - k * 4, cols * cs + 12 + k * 8, rows * cs + 12 + k * 8, 12);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  if (state !== 'paused') {
+    time += dt;
+    fuseFlash = Math.max(0, fuseFlash - dt);
+    for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+    parts = parts.filter(p => p.life > 0);
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+resize();
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

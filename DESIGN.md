@@ -35,3 +35,6 @@ them stays out, however good it sounds on its own.
 | **Forehead** | Laughter with friends in the room · Zero setup: open, tilt, play · Short rounds | Accounts, online play |
 | **Flaggle** | A daily ritual that's the same puzzle for everyone · Deduction from partial information (blur, color) · Shareable results | Unlimited replays of the daily |
 | **Asteroids** | Momentum: drift, thrust and inertia · Clearing waves under rising pressure · Arcade-pure scoring | Upgrades, bosses |
+| **Stack** | Timing a single tap · A tower that narrows with every mistake · Perfect streaks that win width back | Power-ups, currencies, unlockable skins |
+| **Lumen** | Pure logic: every level has exactly one answer and needs every piece · The beam reacts the instant you place or turn a piece · Each level adds one idea (walls, fixed mirrors, fuses, splitters) | Timers, move limits, hints that solve it |
+| **Putt** | One pull carries all the skill (aim and power) · Every hole teaches one new thing, the last one mixes them · Par as a personal challenge with instant hole retries | Trajectory previews, club upgrades |

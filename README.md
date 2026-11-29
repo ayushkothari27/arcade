@@ -15,5 +15,8 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 | **Forehead** | `forehead/` | Party guessing game: phone on your forehead, friends describe the footballer, tilt to score |
 | **Flaggle** | `flaggle/` | Daily flag-guessing puzzle (Wordle-style) |
 | **Asteroids** | `asteroids/` | Canvas-based Asteroids with touch controls |
+| **Stack** | `stack/` | Tap to drop sliding blocks on a tower; overhang is sliced off, perfect streaks grow it back |
+| **Lumen** | `lumen/` | Light puzzle: place and turn mirrors and splitters to light every bulb, 16 solver-checked levels |
+| **Putt** | `putt/` | Nine-hole minigolf: pull back to putt past walls, sand, water, slopes, bumpers and a sliding gate |
 
 Design pillars for each game, and the rules they all follow, are in [DESIGN.md](DESIGN.md).
