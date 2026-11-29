@@ -5,6 +5,9 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 | Game | Path | Description |
 |------|------|-------------|
 | **Shatter** | `shatter/` | Brick breaker: pop pixel-art pictures made of dots, multiply your balls, endless levels |
+| **Coil** | `coil/` | Snake-style game: eat, grow, speed up; walls or wraparound mode, timed bonus gems |
+| **Boing** | `boing/` | Bouncy-ball platformer: 10 levels of springs, spikes, thorns and crumbling blocks; collect every gem to open the portal |
+| **Sudoku** | `sudoku/` | Generated puzzles (easy / medium / hard) with a unique solution, notes, hints and undo |
 | **Spot Kick** | `spot-kick/` | Penalty shootout vs the CPU: swipe to shoot (bend it to curl), tap to dive |
 | **Ping** | `ping/` | Table tennis vs the CPU: swipe as you hit to curve the ball, rallies speed up |
 | **Corral** | `corral/` | Fence-building arcade game: pen in bouncing sparks |
