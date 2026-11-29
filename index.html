@@ -112,6 +112,7 @@
       outline: none;
     }
     .preview { position: relative; height: clamp(150px, 17vw, 185px); border-bottom: 1px solid var(--border); overflow: hidden; }
+    .games > .tile:first-child { grid-column: span 2; }
     .preview svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
     .tile-body { display: flex; align-items: center; gap: 0.8rem; padding: 0.95rem 1.1rem 1.05rem; }
     .tile-text { flex: 1; min-width: 0; }
@@ -134,6 +135,7 @@
     @media (max-width: 640px) {
       .games { grid-template-columns: 1fr 1fr; gap: 10px; }
       .preview { height: 118px; }
+      .games > .tile:first-child .preview { height: 150px; }
       .tile-body { padding: 0.7rem 0.8rem 0.8rem; }
       .tile-name { font-size: 1rem; }
       .tile-desc { font-size: 0.74rem; }
@@ -169,16 +171,18 @@
       <a class="tile" href="tether/index.html">
         <div class="preview" style="background: radial-gradient(120% 90% at 50% 0%, rgba(201,154,48,0.22), transparent 70%)">
           <svg viewBox="0 0 240 140" aria-hidden="true">
-            <path d="M0 0 H240 V14 C200 22 170 8 130 16 C90 24 50 10 0 18 Z" fill="#23263F"/>
-            <path d="M0 18 C50 10 90 24 130 16 C170 8 200 22 240 14" fill="none" stroke="rgba(99,102,241,0.55)" stroke-width="1.5"/>
-            <path d="M0 140 H240 V122 C200 116 160 130 120 124 C80 118 40 130 0 124 Z" fill="#23263F"/>
-            <path d="M0 124 C40 130 80 118 120 124 C160 130 200 116 240 122" fill="none" stroke="rgba(99,102,241,0.55)" stroke-width="1.5"/>
+            <path d="M-260 18 C-210 26 -170 10 -130 16 C-90 22 -50 10 0 18 C50 10 90 24 130 16 C170 8 200 22 240 14 C280 6 320 22 360 16 C400 10 440 24 500 16 L500 0 L-260 0 Z" fill="#23263F"/>
+            <path d="M-260 18 C-210 26 -170 10 -130 16 C-90 22 -50 10 0 18 C50 10 90 24 130 16 C170 8 200 22 240 14 C280 6 320 22 360 16 C400 10 440 24 500 16" fill="none" stroke="rgba(99,102,241,0.55)" stroke-width="1.5"/>
+            <path d="M-260 124 C-220 118 -180 130 -130 124 C-80 118 -40 130 0 124 C40 130 80 118 120 124 C160 130 200 116 240 122 C280 128 320 116 360 124 C400 130 440 118 500 124 L500 140 L-260 140 Z" fill="#23263F"/>
+            <path d="M-260 124 C-220 118 -180 130 -130 124 C-80 118 -40 130 0 124 C40 130 80 118 120 124 C160 130 200 116 240 122 C280 128 320 116 360 124 C400 130 440 118 500 124" fill="none" stroke="rgba(99,102,241,0.55)" stroke-width="1.5"/>
             <path d="M40 92 Q70 112 104 96" fill="none" stroke="rgba(232,194,90,0.35)" stroke-width="5" stroke-linecap="round"/>
             <line x1="96" y1="38" x2="112" y2="92" stroke="rgba(249,250,251,0.85)" stroke-width="1.6"/>
             <circle cx="96" cy="38" r="3.5" fill="#D1D5DB"/>
             <circle cx="160" cy="48" r="3.5" fill="#5EC8E5"/><line x1="160" y1="34" x2="160" y2="62" stroke="rgba(94,200,229,0.25)" stroke-width="1.5"/>
             <circle cx="160" cy="48" r="8" fill="none" stroke="#E8C25A" stroke-width="1.5"/>
             <circle cx="214" cy="40" r="3.5" fill="#E0703D"/>
+            <circle cx="-30" cy="44" r="3.5" fill="#D1D5DB" opacity="0.6"/><circle cx="36" cy="34" r="3.5" fill="#D1D5DB" opacity="0.6"/>
+            <circle cx="276" cy="50" r="3.5" fill="#D1D5DB"/><circle cx="338" cy="36" r="3.5" fill="#5EC8E5"/><circle cx="400" cy="46" r="3.5" fill="#D1D5DB"/>
             <circle cx="112" cy="92" r="6" fill="#F9FAFB" filter="url(#glow)"/>
           </svg>
         </div>
