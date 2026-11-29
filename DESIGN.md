@@ -26,6 +26,7 @@ them stays out, however good it sounds on its own.
 |------|---------|--------------|
 | **Shatter** | Smashing pictures apart into satisfying dots · Swarms of balls that snowball into chaos · Short levels you can retry instantly | Story, upgrade shops |
 | **Snake** | Tension that rises as you grow and speed up · Split-second risk vs reward (gold gems fade) · One-key restart | Levels, power-up clutter |
+| **Trail** | Outsmarting riders by stealing their space · One clear rule: touch a wall and you're out · Boost as a risky sprint you have to manage | Power-ups, weapons, unlocks |
 | **Bounce** | A springy, weighty ball that feels good to roll and bounce · Every level teaches one new thing, then combines it with earlier ones · Generous checkpoints and instant respawn | Enemies you fight, timers that fail you |
 | **Sudoku** | Pure logic: every puzzle has exactly one solution · A calm pace with no pressure (the timer is only a record) · Tools that help without solving it for you (notes, 3 hints, undo) | Lives, timed modes, ads for hints |
 | **Spot Kick** | Mind games: read the lean, sell the dummy · Skill expressed in one swipe (placement, power, curl) · Five-kick drama, then sudden death | Full football matches, player stats |

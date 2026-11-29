@@ -6,6 +6,7 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 |------|------|-------------|
 | **Shatter** | `shatter/` | Brick breaker: pop pixel-art pictures made of dots, multiply your balls, endless levels |
 | **Snake** | `snake/` | Classic snake: eat, grow, speed up; walls or wraparound mode, timed bonus gems |
+| **Trail** | `trail/` | Light-wall duel vs 1–3 CPU riders: cut them off, boost to race for space; first to 3 rounds |
 | **Bounce** | `bounce/` | Bouncy-ball platformer: 10 levels of springs, spikes, thorns and crumbling blocks; collect every gem to open the portal |
 | **Sudoku** | `sudoku/` | Generated puzzles (easy / medium / hard) with a unique solution, notes, hints and undo |
 | **Spot Kick** | `spot-kick/` | Penalty shootout vs the CPU: swipe to shoot (bend it to curl), tap to dive |
