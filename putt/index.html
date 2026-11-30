@@ -79,7 +79,7 @@
 //  slider: a block that moves back and forth: { r: [x, y, w, h], dx, period }
 // ─────────────────────────────────────────────────
 const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-const HOLES = [
+const FRONT = [
   { name: 'First Putt', par: 2, tee: [200, 545], cup: [200, 205], tip: 'Drag back from anywhere, then let go',
     green: rect(120, 150, 160, 450) },
   { name: 'Dogleg', par: 3, tee: [120, 550], cup: [290, 200], tip: 'Bank it off the walls',
@@ -101,6 +101,46 @@ const HOLES = [
     green: rect(60, 130, 280, 480), blocks: [rect(196, 250, 16, 360)], bumpers: [[204, 175, 14]],
     zones: [{ t: 'sand', r: [60, 130, 70, 90] }, { t: 'slope', r: [212, 260, 128, 150], f: [0, 160] }, { t: 'water', r: [212, 450, 60, 45] }] },
 ];
+
+// The back nine mixes everything from the front nine, and asks for more.
+const BACK = [
+  { name: 'Zigzag', par: 3, tee: [120, 570], cup: [280, 180], tip: 'Two corners. Use the walls',
+    green: [[60, 620], [180, 620], [180, 420], [340, 420], [340, 130], [220, 130], [220, 300], [60, 300]] },
+  { name: 'Island', par: 3, tee: [200, 565], cup: [200, 250], tip: 'One bridge onto the island',
+    green: rect(60, 130, 280, 480), blocks: [rect(165, 430, 70, 18)],
+    zones: [{ t: 'water', r: [100, 175, 200, 32] }, { t: 'water', r: [100, 318, 82, 32] }, { t: 'water', r: [218, 318, 82, 32] },
+            { t: 'water', r: [100, 207, 32, 111] }, { t: 'water', r: [268, 207, 32, 111] }] },
+  { name: 'Crosswind', par: 2, tee: [200, 565], cup: [200, 190], tip: 'Two slopes, pushing opposite ways',
+    green: rect(70, 140, 260, 460), zones: [{ t: 'slope', r: [70, 410, 260, 80], f: [220, 0] }, { t: 'slope', r: [70, 250, 260, 80], f: [-220, 0] }] },
+  { name: 'Bumper Alley', par: 2, tee: [200, 575], cup: [200, 180], tip: 'Thread it, or let them throw you',
+    green: rect(110, 130, 180, 490), bumpers: [[150, 470, 14], [250, 400, 14], [150, 330, 14], [250, 260, 14]] },
+  { name: 'Sand Ring', par: 3, tee: [110, 570], cup: [200, 235], tip: 'The ring has one soft spot',
+    green: rect(60, 130, 280, 480),
+    zones: [{ t: 'sand', r: [125, 160, 150, 28] }, { t: 'sand', r: [125, 282, 58, 28] }, { t: 'sand', r: [217, 282, 58, 28] },
+            { t: 'sand', r: [125, 188, 28, 94] }, { t: 'sand', r: [247, 188, 28, 94] }, { t: 'water', r: [200, 420, 140, 40] }] },
+  { name: 'Corner Pond', par: 3, tee: [120, 570], cup: [295, 195], tip: 'Cutting the corner risks the pond',
+    green: [[60, 620], [180, 620], [180, 260], [340, 260], [340, 130], [60, 130]],
+    zones: [{ t: 'water', r: [60, 130, 64, 64] }], bumpers: [[180, 262, 10]] },
+  { name: 'Timing', par: 3, tee: [200, 565], cup: [200, 190], tip: 'Through the gate and down the middle',
+    green: rect(60, 130, 280, 480), blocks: [rect(60, 380, 70, 24), rect(270, 380, 70, 24)],
+    slider: { r: [155, 380, 90, 24], dx: 85, period: 2.0 },
+    zones: [{ t: 'water', r: [60, 245, 112, 60] }, { t: 'water', r: [228, 245, 112, 60] }] },
+  { name: 'Switchback', par: 4, tee: [95, 570], cup: [305, 190], tip: 'Up, over, down, over, up',
+    green: rect(50, 130, 300, 490), blocks: [rect(140, 250, 14, 370), rect(246, 130, 14, 370)],
+    zones: [{ t: 'slope', r: [154, 300, 92, 180], f: [0, 140] }] },
+  { name: 'Grand Finale', par: 3, tee: [200, 575], cup: [200, 170], tip: 'A bit of everything',
+    green: rect(50, 130, 300, 490), blocks: [rect(50, 450, 50, 22), rect(300, 450, 50, 22)],
+    slider: { r: [155, 450, 90, 22], dx: 95, period: 2.4 }, bumpers: [[200, 320, 16]],
+    zones: [{ t: 'water', r: [50, 295, 115, 50] }, { t: 'sand', r: [235, 295, 115, 50] }, { t: 'slope', r: [50, 200, 300, 70], f: [0, 110] }] },
+];
+
+const COURSES = [
+  { name: 'Front Nine', desc: 'one new idea per hole', first: 1, holes: FRONT, key: 'putt-best' },
+  { name: 'Back Nine', desc: 'everything mixed, harder', first: 10, holes: BACK, key: 'putt-best-back' },
+];
+let course = COURSES[0];
+let HOLES = course.holes;
+function setCourse(c) { course = c; HOLES = c.holes; best = load(c.key, null); }
 
 // ─────────────────────────────────────────────────
 //  FIELD
@@ -391,7 +431,7 @@ function scorecard() {
     return `<td class="${d < 0 ? 'u' : d > 0 ? 'o' : 'e'}">${s}</td>`;
   };
   return `<table class="sc">
-    <tr><th></th>${HOLES.map((_, i) => `<th>${i + 1}</th>`).join('')}</tr>
+    <tr><th></th>${HOLES.map((_, i) => `<th>${course.first + i}</th>`).join('')}</tr>
     <tr><th>Par</th>${HOLES.map(h => `<td>${h.par}</td>`).join('')}</tr>
     <tr><th>You</th>${HOLES.map((_, i) => cell(i)).join('')}</tr>
   </table>`;
@@ -413,21 +453,20 @@ function showCard(html, buttons) {
   cardAction = buttons[0].run;
   overlay.classList.remove('hidden');
 }
-const coursePar = HOLES.reduce((a, h) => a + h.par, 0);
+const coursePar = (c = course) => c.holes.reduce((a, h) => a + h.par, 0);
 
 function showMenu() {
   state = 'menu';
+  setCourse(COURSES[0]);
   G = { scores: [], hole: 0 };
   hole = buildHole(0);
   ball = { x: hole.tee[0], y: hole.tee[1], vx: 0, vy: 0, sink: 0 };
+  const row = c => { const b = load(c.key, null); return `<div><span>${c.name} · ${c.desc}</span><span>${b != null ? `best ${b} (${rel(b - coursePar(c))})` : `par ${coursePar(c)}`}</span></div>`; };
   showCard(`
     <h1>P<em>utt</em></h1>
-    <p class="sub">Nine holes of minigolf. Pull back to aim and set your power, then let go. Each hole brings something new.</p>
-    <div class="lines">
-      <div><span>Course par</span><span>${coursePar}</span></div>
-      ${best != null ? `<div><span>Best round</span><span>${best} (${rel(best - coursePar)})</span></div>` : ''}
-    </div>
-  `, [{ label: 'Tee off', run: () => { hideCard(); newRound(0); } }]);
+    <p class="sub">Minigolf over two nine-hole courses. Pull back to aim and set your power, then let go.</p>
+    <div class="lines">${COURSES.map(row).join('')}</div>
+  `, COURSES.map((c, i) => ({ label: c.name, ghost: i > 0, run: () => { setCourse(c); hideCard(); newRound(0); } })));
   card.insertAdjacentHTML('beforeend', `<p class="hint">Drag back and release · Keys: ←→ aim, hold Space for power · R retry hole · P pause</p>`);
 }
 
@@ -437,12 +476,12 @@ function showHoleCard() {
   const last = G.hole === HOLES.length - 1;
   if (last) return showOver();
   showCard(`
-    <p class="sub" style="margin-bottom:0.4rem">Hole ${G.hole + 1} · ${hole.name}</p>
+    <p class="sub" style="margin-bottom:0.4rem">Hole ${course.first + G.hole} · ${hole.name}</p>
     <div class="result ${cls}">${txt}</div>
     <p class="sub">${s} ${s === 1 ? 'stroke' : 'strokes'} · par ${hole.par} · round ${rel(total() - parSoFar())}</p>
     ${scorecard()}
   `, [
-    { label: `Hole ${G.hole + 2}`, run: () => { hideCard(); startHole(G.hole + 1); } },
+    { label: `Hole ${course.first + G.hole + 1}`, run: () => { hideCard(); startHole(G.hole + 1); } },
     { label: 'Retry hole', ghost: true, run: () => { hideCard(); G.scores[G.hole] = undefined; startHole(G.hole); } },
   ]);
 }
@@ -451,11 +490,11 @@ function showOver() {
   state = 'over';
   const t = total();
   const newBest = best == null || t < best;
-  if (newBest) { best = t; save('putt-best', best); }
+  if (newBest) { best = t; save(course.key, best); }
   showCard(`
     ${newBest ? '<p class="sub" style="color:var(--yellow);font-weight:700;letter-spacing:0.1em;margin-bottom:0.4rem">NEW BEST</p>' : ''}
-    <div class="result ${t < coursePar ? 'good' : t > coursePar ? 'bad' : ''}">${t} <span style="font-size:1.2rem;color:var(--muted)">(${rel(t - coursePar)})</span></div>
-    <p class="sub">Round complete · par ${coursePar}</p>
+    <div class="result ${t < coursePar() ? 'good' : t > coursePar() ? 'bad' : ''}">${t} <span style="font-size:1.2rem;color:var(--muted)">(${rel(t - coursePar())})</span></div>
+    <p class="sub">${course.name} complete · par ${coursePar()}</p>
     ${scorecard()}
   `, [
     { label: 'Play again', run: () => { hideCard(); newRound(0); } },
@@ -467,7 +506,7 @@ function pause() {
   if (!['aim', 'rolling', 'sinking'].includes(state)) return;
   pausedFrom = state; state = 'paused';
   drag = null; if (keyAim) keyAim.charging = false;
-  showCard(`<h1>Paused</h1><p class="sub">Hole ${G.hole + 1} · ${hole.name} · ${G.strokes} ${G.strokes === 1 ? 'stroke' : 'strokes'}</p>`, [
+  showCard(`<h1>Paused</h1><p class="sub">Hole ${course.first + G.hole} · ${hole.name} · ${G.strokes} ${G.strokes === 1 ? 'stroke' : 'strokes'}</p>`, [
     { label: 'Resume', run: resume },
     { label: 'Retry hole', ghost: true, run: () => { hideCard(); startHole(G.hole); } },
     { label: 'Quit', ghost: true, run: showMenu },
@@ -556,7 +595,7 @@ function draw() {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#F9FAFB';
   ctx.font = '700 22px "Fraunces", Georgia, serif';
-  ctx.fillText(`${hole.i + 1}. ${hole.name}`, FW / 2, 58);
+  ctx.fillText(`${course.first + hole.i}. ${hole.name}`, FW / 2, 58);
   ctx.font = '500 12px "Space Grotesk", sans-serif';
   ctx.fillStyle = 'rgba(156,163,175,0.9)';
   if (state !== 'menu') {
