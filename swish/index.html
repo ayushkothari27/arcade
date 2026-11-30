@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Swish</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.55); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(360px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--orange); border-radius: 50%; filter: blur(80px); opacity: 0.25; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--yellow); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3.4rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--orange);
+      color: var(--text); font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  FIELD (logical units; scaled to fit the screen)
+// ─────────────────────────────────────────────────
+const FW = 400, FH = 700;
+
+// World is in metres: x across, y up from the floor, z away from the shooter.
+const GRAV = 9.8;
+// The swipe sets the distance; short shots leave a little higher so every range has the same window.
+const angleFor = D => clamp(62 - (D - 4) * 2.4, 50, 60) * Math.PI / 180;
+const RIM_H = 3.05, RIM_R = 0.32, BALL_R = 0.12, TUBE = 0.025;
+const REL = { x: 0, y: 1.2, z: 0 };  // where the ball leaves the hands
+const CAMD = 2.5, CAMY = 1.7, FOCAL = 850, HORIZON = 420, CX = FW / 2;
+const START_CLOCK = 30, MAX_CLOCK = 60;
+const UP_MIN = 20, UP_RANGE = 400;   // swipe length (field units) → distance 3 m … 9.5 m
+const D_MIN = 3, D_SPAN = 6.5;
+const RELOAD = 0.4;                  // seconds before the next ball is in your hands
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR, scale = 1, ox = 0, oy = 0;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  scale = Math.min(W / FW, H / FH);
+  ox = (W - FW * scale) / 2; oy = (H - FH * scale) / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const P = (x, y, z) => { const k = FOCAL / Math.max(0.2, z + CAMD); return { x: CX + x * k, y: HORIZON - (y - CAMY) * k, k }; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false, noiseBuf = null;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, { freq = 3000, q = 1, vol = 0.1, delay = 0 } = {}) {
+  if (!AC || muted || !noiseBuf) return;
+  const t = AC.currentTime + delay;
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(AC.destination);
+  s.start(t); s.stop(t + dur + 0.02);
+}
+const sfx = {
+  shoot:  () => noise(0.12, { freq: 900, vol: 0.06 }),
+  rim:    () => { tone(720, 0.12, { type: 'square', vol: 0.04 }); tone(360, 0.2, { vol: 0.06 }); },
+  board:  () => { tone(140, 0.12, { vol: 0.12, to: 90 }); noise(0.06, { freq: 600, vol: 0.05 }); },
+  floor:  () => tone(95, 0.12, { vol: 0.12, to: 60 }),
+  swish:  () => { noise(0.28, { freq: 5200, q: 0.7, vol: 0.12 }); tone(784, 0.18, { type: 'sine', vol: 0.06, delay: 0.05 }); tone(1175, 0.22, { type: 'sine', vol: 0.05, delay: 0.12 }); },
+  make:   () => { noise(0.2, { freq: 3800, vol: 0.08 }); tone(587, 0.18, { type: 'sine', vol: 0.06, delay: 0.04 }); },
+  fire:   () => tone(440, 0.4, { type: 'sawtooth', vol: 0.05, to: 1320 }),
+  miss:   () => tone(200, 0.18, { vol: 0.05, to: 140 }),
+  tick:   () => tone(1000, 0.05, { type: 'square', vol: 0.03 }),
+  buzzer: () => { tone(220, 0.7, { type: 'sawtooth', vol: 0.08 }); tone(223, 0.7, { type: 'square', vol: 0.04 }); },
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+// ─────────────────────────────────────────────────
+//  GAME STATE
+// ─────────────────────────────────────────────────
+let state = 'demo';      // demo | playing | paused | ending | over
+let G = null;
+let best = load('swish-best', 0);
+
+function newGame(demo = false) {
+  G = {
+    demo,
+    hoop: { x: 0, d: 4.5, fromX: 0, fromD: 4.5, toX: 0, toD: 4.5, glide: 1, slide: 0, dir: 1 },
+    balls: [], popups: [], sparks: [],
+    reload: 0, pending: null,
+    score: 0, makes: 0, swishes: 0, shots: 0,
+    streak: 0, bestStreak: 0, fire: false,
+    clock: START_CLOCK, lastTick: 99, time: 0,
+    net: 0, flash: 0, shake: 0,
+    lastD: null,
+    drag: null, key: { aim: 0, power: 0, charging: false },
+    demoT: 0.8,
+  };
+}
+
+// Where the hoop goes after the nth make: further back, then off-centre, then sliding.
+function placeHoop(makes) {
+  const h = G.hoop;
+  const d = 4.5 + Math.min(makes, 16) * 0.22;
+  const range = Math.min(1.4, Math.max(0, makes - 2) * 0.15);
+  let x = (Math.random() * 2 - 1) * range;
+  if (range > 0.3 && Math.abs(x - h.x) < 0.25) x = -x;   // make the move visible
+  h.fromX = h.x; h.fromD = h.d; h.toX = x; h.toD = d; h.glide = 0;
+  h.slide = makes >= 12 ? Math.min(1.3, 0.35 + (makes - 12) * 0.07) : 0;
+}
+
+// ─────────────────────────────────────────────────
+//  SHOOTING
+// ─────────────────────────────────────────────────
+// up: how far up the swipe went; ratio: sideways per unit up. Same swipe, same shot.
+function distanceFor(up) { return D_MIN + clamp(up - UP_MIN, 0, UP_RANGE * 1.1) / UP_RANGE * D_SPAN; }
+
+function shoot(up, ratio) {
+  if (G.reload > 0) { G.pending = { up, ratio }; return; }
+  const D = distanceFor(up);
+  const A = angleFor(D);
+  const h = RIM_H - REL.y;
+  const c = Math.cos(A), t = Math.tan(A);
+  const s = Math.sqrt(GRAV * D * D / (2 * c * c * (D * t - h)));
+  const vz = s * c, vy = s * Math.sin(A);
+  // Swiping toward where the hoop sits on screen sends the ball to it.
+  const hoop = G.hoop;
+  const bsy = P(0, REL.y, REL.z).y, hsy = P(0, RIM_H, hoop.d).y;
+  const X = ratio * (bsy - hsy) * (hoop.d + CAMD) / FOCAL;
+  const vx = X / (hoop.d / vz);
+  G.balls.push({ x: REL.x, y: REL.y, z: REL.z, vx, vy, vz, spin: 0, touched: false, scored: false, done: false, life: 0, bounces: 0, fire: G.fire, hitCd: 0, trail: [] });
+  G.reload = RELOAD;
+  G.lastD = D;
+  G.shots++;
+  if (!G.demo) sfx.shoot();
+}
+
+// ─────────────────────────────────────────────────
+//  UPDATE
+// ─────────────────────────────────────────────────
+function update(dt) {
+  if (!G || state === 'paused' || state === 'over') return;
+  G.time += dt;
+  const hoop = G.hoop;
+
+  if (hoop.glide < 1) {
+    hoop.glide = Math.min(1, hoop.glide + dt * 3);
+    const e = 1 - Math.pow(1 - hoop.glide, 3);
+    hoop.x = hoop.fromX + (hoop.toX - hoop.fromX) * e;
+    hoop.d = hoop.fromD + (hoop.toD - hoop.fromD) * e;
+  } else if (hoop.slide > 0) {
+    hoop.x += hoop.dir * hoop.slide * dt;
+    if (hoop.x > 1.4) { hoop.x = 1.4; hoop.dir = -1; }
+    if (hoop.x < -1.4) { hoop.x = -1.4; hoop.dir = 1; }
+  }
+
+  if (state === 'playing') {
+    G.clock = Math.max(0, G.clock - dt);
+    const sec = Math.ceil(G.clock);
+    if (sec <= 5 && sec < G.lastTick && sec > 0) { G.lastTick = sec; sfx.tick(); }
+    if (G.clock <= 0) { state = 'ending'; sfx.buzzer(); G.pending = null; G.drag = null; G.key.charging = false; }
+    if (G.key.charging) G.key.power = Math.min(UP_MIN + UP_RANGE * 1.1, G.key.power + dt * 330);
+  }
+
+  G.reload = Math.max(0, G.reload - dt);
+  if (G.reload === 0 && G.pending && state === 'playing') { const p = G.pending; G.pending = null; shoot(p.up, p.ratio); }
+
+  if (G.demo) {
+    G.demoT -= dt;
+    if (G.demoT <= 0 && G.reload === 0) {
+      const up = UP_MIN + (hoop.d - D_MIN) / D_SPAN * UP_RANGE + (Math.random() - 0.5) * 14;
+      const b = P(0, REL.y, REL.z), t = P(hoop.x, RIM_H, hoop.d);
+      shoot(up, (t.x - b.x) / (b.y - t.y) + (Math.random() - 0.5) * 0.03);
+      G.demoT = 1.5;
+    }
+  }
+
+  const sub = 8, h = dt / sub;
+  for (const b of G.balls) {
+    b.life += dt;
+    b.spin += dt * 9;
+    for (let i = 0; i < sub; i++) stepBall(b, h);
+    b.trail.push({ x: b.x, y: b.y, z: b.z });
+    if (b.trail.length > 8) b.trail.shift();
+    // A ball that is falling below the rim and has not gone in can no longer score.
+    if (!b.scored && !b.done && b.vy < 0 && b.y < RIM_H - 0.5 && b.life > 0.3) {
+      b.done = true;
+      onMiss(b);
+    }
+  }
+  G.balls = G.balls.filter(b => b.life < 3.2 && b.z < 30);
+
+  for (const p of G.popups) { p.life -= dt; p.y -= 26 * dt; }
+  G.popups = G.popups.filter(p => p.life > 0);
+  for (const s of G.sparks) { s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 260 * dt; }
+  G.sparks = G.sparks.filter(s => s.life > 0);
+  G.net = Math.max(0, G.net - dt * 1.6);
+  G.flash = Math.max(0, G.flash - dt);
+  G.shake = Math.max(0, G.shake - dt * 30);
+
+  if (state === 'ending' && G.balls.every(b => b.done || b.scored)) {
+    state = 'over';
+    setTimeout(showOver, 700);
+  }
+  if (G.demo && G.makes >= 14) newGame(true);
+}
+
+function stepBall(b, h) {
+  const hoop = G.hoop;
+  const py = b.y;
+  b.vy -= GRAV * h;
+  b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
+  b.hitCd = Math.max(0, b.hitCd - h);
+
+  // Rim: a thin ring. Find the nearest point on it and bounce off.
+  const dx = b.x - hoop.x, dz = b.z - hoop.d;
+  const rho = Math.hypot(dx, dz) || 1e-6;
+  const cx = hoop.x + dx / rho * RIM_R, cz = hoop.d + dz / rho * RIM_R;
+  let nx = b.x - cx, ny = b.y - RIM_H, nz = b.z - cz;
+  const dist = Math.hypot(nx, ny, nz);
+  if (dist < BALL_R + TUBE) {
+    nx /= dist; ny /= dist; nz /= dist;
+    b.x = cx + nx * (BALL_R + TUBE); b.y = RIM_H + ny * (BALL_R + TUBE); b.z = cz + nz * (BALL_R + TUBE);
+    const vn = b.vx * nx + b.vy * ny + b.vz * nz;
+    if (vn < 0) {
+      const e = 0.5;
+      b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; b.vz -= (1 + e) * vn * nz;
+      b.vx *= 0.9; b.vz *= 0.9;
+      if (!b.touched || b.hitCd === 0) { if (!G.demo) sfx.rim(); b.hitCd = 0.12; }
+      b.touched = true;
+    }
+  }
+
+  // Backboard: a flat panel behind the rim.
+  const bz = hoop.d + RIM_R + 0.12;
+  const bottom = RIM_H - 0.15;
+  if (b.z + BALL_R > bz && b.z - b.vz * h + BALL_R <= bz + 0.001 && Math.abs(b.x - hoop.x) < 0.9 && b.y > bottom - BALL_R && b.y < bottom + 1.05 + BALL_R) {
+    b.z = bz - BALL_R;
+    b.vz = -Math.abs(b.vz) * 0.55;
+    b.vx *= 0.85;
+    b.touched = true;
+    if (!G.demo && b.hitCd === 0) { sfx.board(); b.hitCd = 0.12; }
+  }
+
+  // Floor.
+  if (b.y < BALL_R) {
+    b.y = BALL_R;
+    if (b.vy < 0) {
+      b.vy = -b.vy * 0.55; b.vx *= 0.8; b.vz *= 0.8;
+      if (b.bounces++ < 2 && !G.demo && b.vy > 1) sfx.floor();
+    }
+  }
+
+  // Through the hoop: crossed the rim's height going down, inside the ring.
+  if (!b.scored && !b.done && py >= RIM_H && b.y < RIM_H && b.vy < 0) {
+    const r2 = Math.hypot(b.x - hoop.x, b.z - hoop.d);
+    if (r2 < RIM_R) { b.scored = true; onMake(b); }
+  }
+}
+
+function onMake(b) {
+  const swish = !b.touched;
+  G.makes++;
+  if (swish) { G.swishes++; G.streak++; } else G.streak = 0;
+  G.bestStreak = Math.max(G.bestStreak, G.streak);
+  const wasFire = G.fire;
+  const pts = (swish ? 3 : 2) * (b.fire ? 2 : 1);
+  G.fire = G.streak >= 3;
+  G.net = 1;
+  const p = P(G.hoop.x, RIM_H - 0.3, G.hoop.d);
+  if (!G.demo) {
+    G.score += pts;
+    G.clock = Math.min(MAX_CLOCK, G.clock + (swish ? 3 : 2));
+    G.lastTick = 99;
+    swish ? sfx.swish() : sfx.make();
+    if (G.fire && !wasFire) sfx.fire();
+    G.popups.push({ text: `+${pts}${swish ? ' SWISH' : ''}`, x: p.x, y: p.y - 20, life: 1, max: 1, color: swish ? '#E8C25A' : '#F9FAFB' });
+    G.popups.push({ text: `+${swish ? 3 : 2}s`, x: p.x, y: p.y + 2, life: 0.8, max: 0.8, color: '#7BC47F', small: true });
+    if (G.fire && !wasFire) G.popups.push({ text: 'ON FIRE · DOUBLE POINTS', x: FW / 2, y: 175, life: 1.6, max: 1.6, color: '#E0703D' });
+    G.flash = swish ? 0.25 : 0.12;
+  }
+  for (let i = 0; i < (swish ? 18 : 8); i++) {
+    const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 110;
+    G.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.6, max: 0.6, color: b.fire ? '#E0703D' : swish ? '#E8C25A' : '#F9FAFB' });
+  }
+  const game = G;
+  setTimeout(() => { if (G === game) placeHoop(G.makes); }, 550);
+}
+
+function onMiss() {
+  const lost = G.fire;
+  G.streak = 0; G.fire = false;
+  if (G.demo) return;
+  sfx.miss();
+  const p = P(G.hoop.x, RIM_H + 0.4, G.hoop.d);
+  G.popups.push({ text: lost ? 'FIRE OUT' : 'MISS', x: p.x, y: p.y, life: 0.7, max: 0.7, color: '#9CA3AF', small: true });
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function line3(pts, close = false) {
+  ctx.beginPath();
+  let started = false;
+  for (const [x, y, z] of pts) {
+    if (z + CAMD < 0.4) { started = false; continue; }
+    const p = P(x, y, z);
+    if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
+  }
+  if (close) ctx.closePath();
+  ctx.stroke();
+}
+
+function drawCourt() {
+  const hoop = G.hoop;
+  // Wall and floor.
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(-300, -300, FW + 600, HORIZON + 300);
+  const fg = ctx.createLinearGradient(0, HORIZON, 0, FH);
+  fg.addColorStop(0, '#22253D'); fg.addColorStop(1, '#2A2D48');
+  ctx.fillStyle = fg;
+  ctx.fillRect(-300, HORIZON, FW + 600, FH + 300);
+  // Glow behind the board.
+  const bp = P(hoop.x, RIM_H + 0.4, hoop.d + 0.5);
+  const rg = ctx.createRadialGradient(bp.x, bp.y, 10, bp.x, bp.y, 260);
+  rg.addColorStop(0, G.fire ? 'rgba(224,112,61,0.2)' : 'rgba(201,154,48,0.14)');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(-300, -300, FW + 600, FH + 600);
+
+  // Court lines, tied to the hoop so the floor moves back with it.
+  const zb = hoop.d + 1.2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.13)';
+  ctx.lineWidth = 1.5;
+  line3([[-12, 0, zb], [12, 0, zb]]);
+  const lx = 2.45;
+  ctx.fillStyle = 'rgba(99,102,241,0.08)';
+  const lane = [[hoop.x - lx, 0, zb], [hoop.x + lx, 0, zb], [hoop.x + lx, 0, zb - 5.8], [hoop.x - lx, 0, zb - 5.8]].map(([x, y, z]) => P(x, y, z));
+  ctx.beginPath(); lane.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fill();
+  line3([[hoop.x - lx, 0, zb], [hoop.x - lx, 0, zb - 5.8], [hoop.x + lx, 0, zb - 5.8], [hoop.x + lx, 0, zb]]);
+  const circ = [];
+  for (let i = 0; i <= 32; i++) { const a = i / 32 * Math.PI * 2; circ.push([hoop.x + Math.cos(a) * 1.8, 0, zb - 5.8 + Math.sin(a) * 1.8]); }
+  line3(circ);
+  const arc = [];
+  for (let i = 0; i <= 48; i++) { const a = Math.PI * (i / 48); arc.push([hoop.x + Math.cos(a) * 6.75, 0, hoop.d - Math.sin(a) * 6.75]); }
+  line3(arc);
+  // Your spot.
+  const me = P(0, 0, 0);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  ctx.beginPath(); ctx.ellipse(me.x, me.y, 0.5 * me.k, 0.12 * me.k, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawHoopBack() {
+  const hoop = G.hoop;
+  const bz = hoop.d + RIM_R + 0.12, bottom = RIM_H - 0.15;
+  // Pole and arm.
+  const pb = P(hoop.x, 0, bz + 1), pt = P(hoop.x, bottom + 0.3, bz + 1);
+  ctx.fillStyle = '#2B2E48';
+  ctx.fillRect(pb.x - 0.08 * pb.k, pt.y, 0.16 * pb.k, pb.y - pt.y);
+  // Board.
+  const tl = P(hoop.x - 0.9, bottom + 1.05, bz), br = P(hoop.x + 0.9, bottom, bz);
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+  ctx.strokeStyle = 'rgba(249,250,251,0.55)';
+  ctx.lineWidth = Math.max(1.5, 0.04 * tl.k);
+  ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+  const st = P(hoop.x - 0.3, bottom + 0.6, bz), sb = P(hoop.x + 0.3, bottom + 0.15, bz);
+  ctx.strokeStyle = G.fire ? '#E0703D' : 'rgba(224,112,61,0.75)';
+  ctx.strokeRect(st.x, st.y, sb.x - st.x, sb.y - st.y);
+  // Back half of the rim.
+  drawRim(false);
+  drawNet();
+}
+
+function rimPts(r, y, n = 32) {
+  const hoop = G.hoop, pts = [];
+  for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; pts.push([hoop.x + Math.cos(a) * r, y, hoop.d + Math.sin(a) * r, a]); }
+  return pts;
+}
+function drawRim(front) {
+  const pts = rimPts(RIM_R, RIM_H, 40).filter(p => front ? p[2] <= G.hoop.d + 0.001 : p[2] >= G.hoop.d - 0.001);
+  const k = P(G.hoop.x, RIM_H, G.hoop.d).k;
+  ctx.strokeStyle = G.fire ? '#F08A4B' : '#E0703D';
+  ctx.lineWidth = Math.max(2, 0.045 * k);
+  ctx.lineCap = 'round';
+  // Draw the front half from left to right in order so it is one arc.
+  pts.sort((a, b) => a[0] - b[0]);
+  line3(pts);
+}
+function drawNet() {
+  const hoop = G.hoop;
+  const stretch = Math.sin(G.net * Math.PI) * 0.18;
+  const top = rimPts(RIM_R - 0.01, RIM_H - 0.01, 12);
+  const bot = rimPts(0.19 - stretch * 0.25, RIM_H - 0.42 - stretch, 12);
+  const mid = rimPts(0.25 - stretch * 0.15, RIM_H - 0.22 - stretch * 0.5, 12);
+  const k = P(hoop.x, RIM_H, hoop.d).k;
+  ctx.strokeStyle = 'rgba(249,250,251,0.55)';
+  ctx.lineWidth = Math.max(0.8, 0.012 * k);
+  for (let i = 0; i < 12; i++) {
+    line3([top[i].slice(0, 3), mid[(i + 1) % 12].slice(0, 3), bot[i].slice(0, 3)]);
+    line3([top[(i + 1) % 12].slice(0, 3), mid[i].slice(0, 3), bot[(i + 1) % 12].slice(0, 3)]);
+  }
+  line3(mid.map(p => p.slice(0, 3)));
+  line3(bot.map(p => p.slice(0, 3)));
+}
+
+function drawBall(b) {
+  const p = P(b.x, b.y, b.z);
+  const r = BALL_R * p.k;
+  // Shadow.
+  const s = P(b.x, 0, b.z);
+  ctx.fillStyle = `rgba(0,0,0,${clamp(0.35 - b.y * 0.06, 0.05, 0.35)})`;
+  ctx.beginPath(); ctx.ellipse(s.x, s.y, r * 1.1, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  if (b.fire) {
+    for (let i = 0; i < b.trail.length; i++) {
+      const t = b.trail[i], tp = P(t.x, t.y, t.z), a = i / b.trail.length;
+      ctx.fillStyle = `rgba(224,112,61,${a * 0.35})`;
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, BALL_R * tp.k * (0.5 + a * 0.6), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const g = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.35, r * 0.1, p.x, p.y, r);
+  g.addColorStop(0, b.fire ? '#FFB27A' : '#F0A060');
+  g.addColorStop(1, b.fire ? '#C8401E' : '#B8501F');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+  // Seams that roll with the spin.
+  ctx.save();
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = 'rgba(30,20,20,0.65)';
+  ctx.lineWidth = Math.max(1, r * 0.08);
+  const off = Math.sin(b.spin) * r * 0.9;
+  ctx.beginPath(); ctx.moveTo(p.x - r, p.y + off * 0.2); ctx.lineTo(p.x + r, p.y - off * 0.2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.abs(Math.cos(b.spin)) * r * 0.75 + 0.5, r, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(p.x + off, p.y - r); ctx.quadraticCurveTo(p.x + off * 0.3, p.y, p.x + off, p.y + r); ctx.stroke();
+  ctx.restore();
+}
+
+function ballInFrontOfRim(b) {
+  const hoop = G.hoop;
+  if (b.z > hoop.d) return false;
+  if (b.y < RIM_H && Math.hypot(b.x - hoop.x, b.z - hoop.d) < RIM_R + 0.05) return false;
+  return true;
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!G) return;
+  let shx = 0, shy = 0;
+  if (G.shake > 0) { shx = (Math.random() - 0.5) * G.shake; shy = (Math.random() - 0.5) * G.shake; }
+  ctx.setTransform(DPR * scale, 0, 0, DPR * scale, DPR * (ox + shx * scale), DPR * (oy + shy * scale));
+
+  drawCourt();
+  drawHoopBack();
+  const behind = G.balls.filter(b => !ballInFrontOfRim(b)).sort((a, b) => b.z - a.z);
+  const front = G.balls.filter(b => ballInFrontOfRim(b)).sort((a, b) => b.z - a.z);
+  behind.forEach(drawBall);
+  drawRim(true);
+  front.forEach(drawBall);
+
+  // Ball in hand.
+  if (state === 'playing' || state === 'demo') {
+    if (G.reload === 0) {
+      drawBall({ x: REL.x, y: REL.y, z: REL.z, spin: 0, fire: G.fire, trail: [] });
+    } else {
+      const k = 1 - G.reload / RELOAD;
+      drawBall({ x: REL.x, y: REL.y - (1 - k) * 0.6, z: REL.z, spin: 0, fire: G.fire, trail: [] });
+    }
+  }
+
+  for (const s of G.sparks) {
+    ctx.globalAlpha = s.life / s.max;
+    ctx.fillStyle = s.color;
+    ctx.fillRect(s.x - 1.5, s.y - 1.5, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+
+  if (!G.demo) { drawAim(); drawHUD(); }
+
+  for (const p of G.popups) {
+    ctx.globalAlpha = Math.min(1, p.life / p.max * 2);
+    ctx.font = p.small ? '600 12px "Space Grotesk", sans-serif' : '700 18px "Space Grotesk", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+  if (G.flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${G.flash * 0.18})`;
+    ctx.fillRect(-300, -300, FW + 600, FH + 600);
+  }
+}
+
+// The swipe's direction from the ball, and a power meter in metres.
+function drawAim() {
+  if (state !== 'playing') return;
+  let up = 0, ratio = 0, active = false;
+  if (G.drag && G.drag.up > 4) { up = G.drag.up; ratio = G.drag.ratio; active = true; }
+  else if (G.key.charging || G.key.aim !== 0) { up = G.key.charging ? G.key.power : 0; ratio = G.key.aim; active = true; }
+  const b = P(REL.x, REL.y, REL.z);
+  // Meter on the left.
+  const mx = 34, my0 = 620, my1 = 300;
+  const yFor = d => my0 - (d - D_MIN) / (D_SPAN * 1.1) * (my0 - my1);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(mx - 5, my1, 10, my0 - my1);
+  ctx.font = '500 10px "Space Grotesk", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(156,163,175,0.7)';
+  for (const d of [3, 5, 7, 9]) {
+    const y = yFor(d);
+    ctx.fillRect(mx + 7, y - 0.5, 5, 1);
+    ctx.fillText(d + 'm', mx + 15, y + 3.5);
+  }
+  if (G.lastD) {
+    ctx.fillStyle = 'rgba(249,250,251,0.45)';
+    ctx.fillRect(mx - 9, yFor(G.lastD) - 1, 18, 2);
+  }
+  if (active && up > UP_MIN * 0.5) {
+    const d = distanceFor(up);
+    const y = yFor(d);
+    ctx.fillStyle = G.fire ? '#E0703D' : '#E8C25A';
+    ctx.fillRect(mx - 5, y, 10, my0 - y);
+    ctx.fillText(d.toFixed(1) + 'm', mx + 15, y - 8);
+  }
+  if (active) {
+    const len = 70;
+    const nx = ratio, ny = -1, n = Math.hypot(nx, ny);
+    const ex = b.x + nx / n * len, ey = b.y - 52 + ny / n * len;
+    ctx.strokeStyle = 'rgba(249,250,251,0.4)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath(); ctx.moveTo(b.x, b.y - 52); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(ex, ey, 3, 0, Math.PI * 2); ctx.fillStyle = 'rgba(249,250,251,0.6)'; ctx.fill();
+  }
+}
+
+function drawHUD() {
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 52px "Fraunces", Georgia, serif';
+  ctx.fillText(String(G.score), FW / 2, 86);
+  ctx.font = '500 11px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.85)';
+  ctx.fillText(best ? `BEST ${Math.max(best, G.score)}` : 'SWIPE UP TO SHOOT', FW / 2, 106);
+  // Swish streak pips.
+  if (G.streak > 0 || G.fire) {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i < Math.min(3, G.streak) ? (G.fire ? '#E0703D' : '#E8C25A') : 'rgba(255,255,255,0.12)';
+      ctx.beginPath(); ctx.arc(FW / 2 - 14 + i * 14, 122, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    if (G.fire) { ctx.fillStyle = '#E0703D'; ctx.fillText('ON FIRE ×2', FW / 2, 144); }
+  }
+  // Clock.
+  const c = Math.ceil(G.clock);
+  const low = G.clock <= 5 && state === 'playing';
+  ctx.textAlign = 'right';
+  ctx.font = '700 26px "Fraunces", Georgia, serif';
+  ctx.fillStyle = low ? (Math.floor(G.time * 4) % 2 ? '#E0703D' : '#F9FAFB') : '#F9FAFB';
+  ctx.fillText(`0:${String(c).padStart(2, '0')}`, FW - 18, 44);
+  ctx.font = '500 10px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.7)';
+  ctx.fillText('SHOT CLOCK', FW - 18, 58);
+  const hd = G.hoop.toD;
+  ctx.fillText(`HOOP ${hd.toFixed(1)}m${G.hoop.slide ? ' · MOVING' : ''}`, FW - 18, 72);
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons) {
+  card.innerHTML = html + `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>`;
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+function showMenu() {
+  newGame(true);
+  state = 'demo';
+  showCard(`
+    <h1>Sw<em>ish</em></h1>
+    <p class="sub">Swipe up toward the hoop to shoot. The longer the swipe, the further the ball flies. Clean swishes score 3 and buy extra time, and three in a row sets you on fire.</p>
+    ${best ? `<div class="lines"><div><span>Best score</span><span>${best}</span></div></div>` : ''}
+  `, [{ label: 'Play', run: start }]);
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Keys: ←/→ aim, hold Space for power, release to shoot · Pause: P · Mute: M</p>`);
+}
+
+function start() {
+  newGame(false);
+  state = 'playing';
+  hideCard();
+}
+
+function showOver() {
+  if (state !== 'over') return;
+  const newBest = G.score > best;
+  if (newBest) { best = G.score; save('swish-best', best); }
+  const pct = G.shots ? Math.round(G.makes / G.shots * 100) : 0;
+  showCard(`
+    ${newBest ? '<div class="new">NEW BEST</div>' : ''}
+    <div class="big">${G.score}</div>
+    <p class="sub">points</p>
+    <div class="lines">
+      <div><span>Baskets</span><span>${G.makes} / ${G.shots} (${pct}%)</span></div>
+      <div><span>Swishes</span><span>${G.swishes}</span></div>
+      <div><span>Longest swish streak</span><span>${G.bestStreak}</span></div>
+      <div><span>Best score</span><span>${best}</span></div>
+    </div>
+  `, [{ label: 'Again', run: start }, { label: 'Menu', ghost: true, run: showMenu }]);
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Space to go again</p>`);
+}
+
+let pausedFrom = null;
+function pause() {
+  if (state !== 'playing' && state !== 'ending') return;
+  pausedFrom = state;
+  state = 'paused';
+  G.drag = null; G.key.charging = false;
+  showCard(`<h1>Paused</h1><p class="sub">${G.score} points · ${Math.ceil(G.clock)}s left</p>`, [
+    { label: 'Resume', run: resume },
+    { label: 'Quit', ghost: true, run: showMenu },
+  ]);
+}
+function resume() {
+  if (state !== 'paused') return;
+  state = pausedFrom || 'playing'; hideCard();
+}
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function toField(e) { return { x: (e.clientX - ox) / scale, y: (e.clientY - oy) / scale }; }
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'playing') return;
+  const p = toField(e);
+  G.drag = { id: e.pointerId, x0: p.x, y0: p.y, up: 0, ratio: 0 };
+  canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!G || !G.drag || G.drag.id !== e.pointerId) return;
+  const p = toField(e);
+  G.drag.up = G.drag.y0 - p.y;
+  G.drag.ratio = G.drag.up > 1 ? clamp((p.x - G.drag.x0) / G.drag.up, -1.2, 1.2) : 0;
+});
+function endDrag(e) {
+  if (!G || !G.drag || G.drag.id !== e.pointerId) return;
+  const d = G.drag; G.drag = null;
+  if (state === 'playing' && d.up >= UP_MIN) shoot(d.up, d.ratio);
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', e => { if (G) G.drag = null; });
+
+const held = new Set();
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (state === 'playing') { G.key.charging = true; G.key.power = UP_MIN; }
+    else if (state === 'paused') resume();
+    else if (state === 'demo' || state === 'over') start();
+    return;
+  }
+  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { held.add(e.code); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => {
+  held.delete(e.code);
+  if ((e.code === 'Space' || e.code === 'Enter') && G && G.key.charging) {
+    G.key.charging = false;
+    if (state === 'playing') shoot(G.key.power, G.key.aim);
+  }
+});
+function keyAim(dt) {
+  if (!G || state !== 'playing') return;
+  if (held.has('ArrowLeft')) G.key.aim = clamp(G.key.aim - dt * 0.5, -1, 1);
+  if (held.has('ArrowRight')) G.key.aim = clamp(G.key.aim + dt * 0.5, -1, 1);
+}
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  keyAim(dt);
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

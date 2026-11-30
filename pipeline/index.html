@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Pipeline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+
+    #tray {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(18px, env(safe-area-inset-bottom, 0px));
+      display: none; gap: 8px; z-index: 5; align-items: center;
+    }
+    body.playing #tray { display: flex; }
+    .tool {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); border-radius: 14px; padding: 10px 16px; font-size: 0.85rem; font-weight: 600;
+    }
+    .tool:hover { color: var(--text); }
+    .tool.on { color: var(--text); background: rgba(201,154,48,0.18); border-color: rgba(201,154,48,0.5); }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--cyan); border-radius: 50%; filter: blur(80px); opacity: 0.22; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--cyan); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(94,200,229,0.6); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.78rem; }
+    .mode.daily { border-color: rgba(94,200,229,0.35); background: rgba(94,200,229,0.07); }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--cyan);
+      color: #10202A; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tray">
+  <button class="tool" id="lock-btn" title="Lock mode (L)">🔒 Lock</button>
+  <button class="tool" id="new-btn">New board</button>
+  <button class="tool" id="menu-btn">Menu</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  PIPES: each tile is a 4-bit mask of the sides it opens to
+// ─────────────────────────────────────────────────
+const N = 1, E = 2, S = 4, Wd = 8;
+const DIRS = [[N, 0, -1, S], [E, 1, 0, Wd], [S, 0, 1, N], [Wd, -1, 0, E]];   // bit, dx, dy, opposite
+const rot = m => ((m << 1) | (m >> 3)) & 15;      // one clockwise turn
+const bits = m => (m & 1) + (m >> 1 & 1) + (m >> 2 & 1) + (m >> 3 & 1);
+function rotations(m) { const out = []; let r = m; for (let i = 0; i < 4; i++) { if (!out.includes(r)) out.push(r); r = rot(r); } return out; }
+function tapsTo(from, to) { let r = from; for (let k = 0; k < 4; k++) { if (r === to) return k; r = rot(r); } return -1; }
+
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+// ─────────────────────────────────────────────────
+//  GENERATOR + SOLVER
+//  A random spanning tree from the centre, kept only if exactly one way of
+//  turning the tiles connects everything.
+// ─────────────────────────────────────────────────
+function makeTree(n, rng) {
+  const m = new Array(n * n).fill(0), seen = new Array(n * n).fill(false);
+  const src = Math.floor(n / 2) * n + Math.floor(n / 2);
+  seen[src] = true;
+  const frontier = [];
+  const push = i => { const x = i % n, y = (i / n) | 0; for (const [b, dx, dy, o] of DIRS) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < n && ny < n && !seen[ny * n + nx]) frontier.push([i, ny * n + nx, b, o]); } };
+  push(src);
+  while (frontier.length) {
+    const k = Math.floor(rng() * frontier.length);
+    const [a, b, bit, opp] = frontier[k];
+    frontier[k] = frontier[frontier.length - 1]; frontier.pop();
+    if (seen[b]) continue;
+    // Keep junctions to three ways at most: crosses make boards muddy.
+    if (bits(m[a]) >= 3) continue;
+    seen[b] = true; m[a] |= bit; m[b] |= opp;
+    push(b);
+  }
+  if (seen.some(s => !s)) return null;
+  return { m, src };
+}
+
+function connected(m, n, src) {
+  const seen = new Uint8Array(n * n), st = [src]; seen[src] = 1; let c = 1;
+  while (st.length) {
+    const i = st.pop(), x = i % n, y = (i / n) | 0;
+    for (const [b, dx, dy, o] of DIRS) {
+      if (!(m[i] & b)) continue;
+      const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+      const j = ny * n + nx; if (!(m[j] & o) || seen[j]) continue;
+      seen[j] = 1; c++; st.push(j);
+    }
+  }
+  return c === n * n;
+}
+
+// Counts solutions up to 2 (or gives up past the node budget).
+function countSolutions(tiles, n, src) {
+  const opts = tiles.map(rotations), cur = new Array(n * n).fill(0);
+  let count = 0, nodes = 0;
+  function go(i) {
+    if (count > 1 || nodes > 400000) return;
+    if (i === n * n) { if (connected(cur, n, src)) count++; return; }
+    const x = i % n, y = (i / n) | 0;
+    for (const o of opts[i]) {
+      nodes++;
+      const up = y === 0 ? 0 : (cur[i - n] & S ? 1 : 0);
+      const left = x === 0 ? 0 : (cur[i - 1] & E ? 1 : 0);
+      if (((o & N) ? 1 : 0) !== up) continue;
+      if (((o & Wd) ? 1 : 0) !== left) continue;
+      if (x === n - 1 && (o & E)) continue;
+      if (y === n - 1 && (o & S)) continue;
+      cur[i] = o;
+      go(i + 1);
+      if (count > 1) return;
+    }
+  }
+  go(0);
+  return nodes > 400000 ? 99 : count;
+}
+
+function generate(n, seed) {
+  const rng = mulberry32(seed);
+  let tree = null;
+  for (let tries = 0; tries < 300; tries++) {
+    const t = makeTree(n, rng);
+    if (!t) continue;
+    tree = t;
+    if (countSolutions(t.m, n, t.src) === 1) break;
+  }
+  const start = tree.m.map(m => { let r = m; const k = Math.floor(rng() * 4); for (let i = 0; i < k; i++) r = rot(r); return r; });
+  // Never hand out a tile that is already right unless it can only sit one way.
+  for (let i = 0; i < start.length; i++) if (start[i] === tree.m[i] && rotations(tree.m[i]).length > 1) start[i] = rot(start[i]);
+  const par = start.reduce((s, m, i) => s + tapsTo(m, tree.m[i]), 0);
+  return { n, src: tree.src, solution: tree.m, start, par };
+}
+
+// ─────────────────────────────────────────────────
+//  DAILY (changes at local midnight)
+// ─────────────────────────────────────────────────
+const _now = new Date();
+const localDay = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+const DAY_N = localDay(_now) - Date.UTC(2026, 10, 28) / 86400000;   // #1 on 29 Nov 2026
+const DAILY_SIZE = 7;
+const SIZES = { easy: 5, medium: 7, hard: 9 };
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let stats = load('pipeline-stats', { played: 0, pars: 0, streak: 0, maxStreak: 0, lastDay: null });
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 330 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  turn:   () => tone(240, 0.06, { type: 'square', vol: 0.03, to: 180 }),
+  lock:   () => tone(520, 0.08, { type: 'sine', vol: 0.06 }),
+  locked: () => tone(140, 0.08, { vol: 0.06 }),
+  flow:   (k) => tone(note(Math.min(k, 14)), 0.14, { type: 'sine', vol: 0.05 }),
+  win:    () => [0, 2, 4, 5, 7].forEach((k, i) => tone(note(k + 5), 0.35, { type: 'sine', vol: 0.07, delay: i * 0.09 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+let state = 'menu';    // menu | playing | paused | won
+let B = null;          // the board in play
+let lockMode = false;
+let cursor = null;     // keyboard cursor index, shown once keys are used
+
+function startBoard(kind, size) {
+  const daily = kind === 'daily';
+  const seed = daily ? (DAY_N * 2654435761) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+  const puz = generate(size, seed);
+  B = {
+    ...puz, daily, kind,
+    cur: puz.start.slice(), locked: new Array(size * size).fill(false),
+    taps: 0, elapsed: 0,
+    anim: new Array(size * size).fill(0),   // visual rotation still to unwind (radians)
+    wet: new Array(size * size).fill(0), wetDelay: new Array(size * size).fill(0),
+    wetSet: new Uint8Array(size * size), depth: new Array(size * size).fill(0),
+    leaks: [], outlets: 0, outletsWet: 0, wonT: 0, lastFlow: 0,
+  };
+  if (daily) {
+    const saved = load('pipeline-daily', null);
+    if (saved && saved.day === DAY_N && saved.cur && saved.cur.length === size * size) {
+      B.cur = saved.cur; B.locked = saved.locked; B.taps = saved.taps; B.elapsed = saved.elapsed;
+      B.alreadyDone = saved.done;
+    }
+  }
+  for (let i = 0; i < B.solution.length; i++) if (bits(B.solution[i]) === 1) B.outlets++;
+  flow(true);
+  cursor = null;
+  if (B.alreadyDone) { state = 'won'; B.wonT = 5; showWon(); return; }
+  state = 'playing';
+  document.body.classList.add('playing');
+  document.getElementById('new-btn').style.display = daily ? 'none' : '';
+  hideCard();
+}
+
+function saveDaily(done = false) {
+  if (!B || !B.daily) return;
+  if (!done && (state === 'won' || B.alreadyDone)) return;   // never un-finish a solved daily
+  save('pipeline-daily', { day: DAY_N, cur: B.cur, locked: B.locked, taps: B.taps, elapsed: B.elapsed, done });
+}
+
+// Water spreads from the source through every matching joint.
+function flow(instant = false) {
+  const n = B.n, m = B.cur;
+  const was = B.wetSet;
+  const wet = new Uint8Array(n * n), depth = new Array(n * n).fill(0);
+  const q = [B.src]; wet[B.src] = 1;
+  const leaks = [];
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h], x = i % n, y = (i / n) | 0;
+    for (const [b, dx, dy, o] of DIRS) {
+      if (!(m[i] & b)) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= n || ny >= n) { leaks.push([i, b]); continue; }
+      const j = ny * n + nx;
+      if (!(m[j] & o)) { leaks.push([i, b]); continue; }
+      if (!wet[j]) { wet[j] = 1; depth[j] = depth[i] + 1; q.push(j); }
+    }
+  }
+  let fresh = 0;
+  for (let i = 0; i < n * n; i++) {
+    if (wet[i] && !was[i]) { B.wetDelay[i] = instant ? 0 : (depth[i] - minNewDepth(wet, was, depth)) * 0.035; if (instant) B.wet[i] = 1; fresh++; }
+  }
+  B.wetSet = wet; B.depth = depth; B.leaks = leaks;
+  B.outletsWet = 0;
+  for (let i = 0; i < n * n; i++) if (wet[i] && bits(m[i]) === 1) B.outletsWet++;
+  B.solved = q.length === n * n && leaks.length === 0;
+  return fresh;
+}
+function minNewDepth(wet, was, depth) {
+  let d = Infinity;
+  for (let i = 0; i < wet.length; i++) if (wet[i] && !was[i]) d = Math.min(d, depth[i]);
+  return d === Infinity ? 0 : d;
+}
+
+function turn(i) {
+  if (state !== 'playing') return;
+  if (lockMode) { toggleLock(i); return; }
+  if (B.locked[i]) { sfx.locked(); B.anim[i] = 0.12 * (B.anim[i] >= 0 ? -1 : 1); return; }
+  B.cur[i] = rot(B.cur[i]);
+  B.anim[i] -= Math.PI / 2;
+  B.taps++;
+  sfx.turn();
+  const fresh = flow();
+  if (fresh) sfx.flow(fresh + 2);
+  if (B.solved) win(); else saveDaily(false);
+}
+function toggleLock(i) {
+  if (state !== 'playing' || i === B.src) return;
+  B.locked[i] = !B.locked[i];
+  sfx.lock();
+  saveDaily(false);
+}
+
+function win() {
+  state = 'won';
+  B.wonT = 0;
+  sfx.win();
+  if (B.daily) {
+    saveDaily(true);
+    stats.played++;
+    if (B.taps <= B.par) stats.pars++;
+    stats.streak = stats.lastDay === DAY_N - 1 ? stats.streak + 1 : 1;
+    stats.lastDay = DAY_N;
+    stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+    save('pipeline-stats', stats);
+  }
+  setTimeout(showWon, 1400);
+}
+
+// ─────────────────────────────────────────────────
+//  LAYOUT + DRAW
+// ─────────────────────────────────────────────────
+function layout() {
+  const n = B.n;
+  const top = 118, bottom = 90;
+  const cs = Math.floor(Math.min((W - 28) / n, (H - top - bottom) / n, 78));
+  const gw = cs * n;
+  return { cs, x0: Math.round((W - gw) / 2), y0: Math.round(top + (H - top - bottom - gw) / 2) };
+}
+
+function update(dt) {
+  if (!B) return;
+  if (state === 'playing') B.elapsed += dt;
+  if (state === 'won') B.wonT += dt;
+  for (let i = 0; i < B.anim.length; i++) {
+    if (B.anim[i] !== 0) {
+      B.anim[i] *= Math.pow(0.0005, dt);
+      if (Math.abs(B.anim[i]) < 0.002) B.anim[i] = 0;
+    }
+    if (B.wetSet[i]) {
+      if (B.wetDelay[i] > 0) B.wetDelay[i] -= dt;
+      else B.wet[i] = Math.min(1, B.wet[i] + dt * 7);
+    } else B.wet[i] = Math.max(0, B.wet[i] - dt * 6);
+  }
+}
+
+function pipePath(m, h, w) {
+  // Arms from the centre to each open side.
+  for (const [b, dx, dy] of DIRS) {
+    if (!(m & b)) continue;
+    ctx.moveTo(0, 0); ctx.lineTo(dx * h, dy * h);
+  }
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!B) return;
+  const { cs, x0, y0 } = layout();
+  const n = B.n, t = performance.now() / 1000;
+
+  // Board.
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  roundRect(x0 - 8, y0 - 8, cs * n + 16, cs * n + 16, 16); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.stroke();
+
+  const wonWave = state === 'won' ? B.wonT * 9 : -1;
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n, y = (i / n) | 0;
+    const cx = x0 + x * cs + cs / 2, cy = y0 + y * cs + cs / 2;
+    // Tile.
+    ctx.fillStyle = B.locked[i] ? 'rgba(201,154,48,0.10)' : 'rgba(255,255,255,0.035)';
+    roundRect(x0 + x * cs + 2, y0 + y * cs + 2, cs - 4, cs - 4, Math.max(4, cs * 0.14)); ctx.fill();
+    if (cursor === i && state === 'playing') {
+      ctx.strokeStyle = 'rgba(94,200,229,0.8)'; ctx.lineWidth = 2; ctx.stroke();
+    }
+
+    const m = B.cur[i], w = B.wet[i];
+    const glow = wonWave >= 0 ? Math.max(0, 1 - Math.abs(wonWave - B.depth[i]) / 2.5) : 0;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(B.anim[i]);
+    ctx.lineCap = 'round';
+    const pw = cs * 0.26, h = cs / 2 + 1;
+    // Dry pipe.
+    ctx.strokeStyle = '#353857'; ctx.lineWidth = pw;
+    ctx.beginPath(); pipePath(m, h); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = pw * 0.35;
+    ctx.beginPath(); pipePath(m, h); ctx.stroke();
+    // Water.
+    if (w > 0) {
+      ctx.globalAlpha = w;
+      ctx.strokeStyle = glow > 0 ? mix('#5EC8E5', '#F9FAFB', glow) : '#5EC8E5';
+      ctx.lineWidth = pw * 0.62;
+      ctx.shadowColor = 'rgba(94,200,229,0.6)'; ctx.shadowBlur = cs * 0.18;
+      ctx.beginPath(); pipePath(m, h * Math.min(1, 0.3 + w)); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
+    // Joint.
+    if (bits(m) >= 2) {
+      ctx.fillStyle = w > 0.5 ? '#5EC8E5' : '#353857';
+      ctx.beginPath(); ctx.arc(0, 0, pw * 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // Source and outlets sit on top, unrotated.
+    if (i === B.src) {
+      const r = cs * 0.27;
+      ctx.fillStyle = '#6366F1';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5EC8E5';
+      ctx.beginPath(); ctx.arc(cx, cy, r * (0.55 + 0.08 * Math.sin(t * 3)), 0, Math.PI * 2); ctx.fill();
+    } else if (bits(m) === 1) {
+      const r = cs * 0.2;
+      const on = w > 0.6;
+      ctx.fillStyle = on ? '#3A8F72' : '#2B2E48';
+      ctx.strokeStyle = on ? '#7BC47F' : '#4A4D6E';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (on) {
+        ctx.fillStyle = '#C8F0CB';
+        for (let k = 0; k < 5; k++) {
+          const a = k / 5 * Math.PI * 2 + t * 0.6;
+          ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r * 0.45, cy + Math.sin(a) * r * 0.45, r * 0.22, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    if (B.locked[i]) {
+      ctx.fillStyle = '#E8C25A';
+      ctx.beginPath(); ctx.arc(x0 + x * cs + cs - 9, y0 + y * cs + 9, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Leaks: water spraying out of open ends.
+  if (state === 'playing') {
+    for (const [i, b] of B.leaks) {
+      if (B.wet[i] < 0.9) continue;
+      const x = i % n, y = (i / n) | 0;
+      const d = DIRS.find(D => D[0] === b);
+      const ex = x0 + x * cs + cs / 2 + d[1] * cs / 2, ey = y0 + y * cs + cs / 2 + d[2] * cs / 2;
+      for (let k = 0; k < 3; k++) {
+        const ph = (t * 2.4 + k / 3) % 1;
+        const sx = ex + d[1] * ph * cs * 0.3 + (d[2] ? (k - 1) * ph * cs * 0.12 : 0);
+        const sy = ey + d[2] * ph * cs * 0.3 + (d[1] ? (k - 1) * ph * cs * 0.12 : 0);
+        ctx.fillStyle = `rgba(94,200,229,${0.8 * (1 - ph)})`;
+        ctx.beginPath(); ctx.arc(sx, sy, cs * 0.05, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  drawHUD(x0, y0, cs);
+}
+
+function drawHUD(x0, y0, cs) {
+  const n = B.n;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 22px "Fraunces", Georgia, serif';
+  ctx.fillText(B.daily ? `Pipeline #${DAY_N}` : `Practice · ${n}×${n}`, W / 2, 46);
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.9)';
+  const parTxt = B.taps > B.par ? `${B.taps - B.par} over par` : `par ${B.par}`;
+  ctx.fillText(`${B.taps} taps · ${parTxt} · ${fmtTime(B.elapsed)}`, W / 2, 68);
+  // Outlets watered.
+  const ow = B.outletsWet, ot = B.outlets;
+  ctx.fillStyle = ow === ot ? '#7BC47F' : 'rgba(156,163,175,0.9)';
+  ctx.fillText(`${ow} / ${ot} outlets watered${B.leaks.length && state === 'playing' ? ` · ${B.leaks.length} leak${B.leaks.length > 1 ? 's' : ''}` : ''}`, W / 2, 88);
+  if (lockMode && state === 'playing') {
+    ctx.fillStyle = '#E8C25A';
+    ctx.fillText('LOCK MODE: tap tiles to lock or unlock them', W / 2, y0 + cs * n + 28);
+  }
+}
+
+function fmtTime(s) { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function mix(a, b, k) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * k)).join(',')})`;
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+function showMenu() {
+  state = 'menu';
+  document.body.classList.remove('playing');
+  if (!B) { B = { ...generate(5, 7), cur: null }; B.cur = B.solution.slice(); demoBoard(); }
+  const saved = load('pipeline-daily', null);
+  const doneToday = saved && saved.day === DAY_N && saved.done;
+  const inProgress = saved && saved.day === DAY_N && !saved.done && saved.taps > 0;
+  showCard(`
+    <h1>Pipe<em>line</em></h1>
+    <p class="sub">Tap tiles to turn them. Get water from the pump to every outlet with no leaks. Each board has exactly one answer, and par is the fewest taps it can take.</p>
+    <div class="modes">
+      <button class="mode daily" data-k="daily"><span><b>Daily #${DAY_N}</b><small>Same board for everyone today · ${DAILY_SIZE}×${DAILY_SIZE}</small></span><span>${doneToday ? `done · ${saved.taps} taps` : inProgress ? 'continue' : 'play'}</span></button>
+      <button class="mode" data-k="easy"><span><b>Practice · small</b><small>5×5</small></span><span>→</span></button>
+      <button class="mode" data-k="medium"><span><b>Practice · medium</b><small>7×7</small></span><span>→</span></button>
+      <button class="mode" data-k="hard"><span><b>Practice · large</b><small>9×9</small></span><span>→</span></button>
+    </div>
+    ${stats.played ? `<div class="lines"><div><span>Dailies solved</span><span>${stats.played}</span></div><div><span>At or under par</span><span>${stats.pars}</span></div><div><span>Streak</span><span>${stats.streak} (best ${stats.maxStreak})</span></div></div>` : ''}
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => {
+    ensureAudio();
+    const k = el.dataset.k;
+    startBoard(k === 'daily' ? 'daily' : 'practice', k === 'daily' ? DAILY_SIZE : SIZES[k]);
+  }));
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Turn: tap or click · Lock a tile: right-click, long-press or 🔒 · Keys: arrows, Space, L · Pause: P</p>`);
+}
+
+// The menu shows a solved board with water running through it.
+function demoBoard() {
+  B.daily = false; B.kind = 'demo';
+  const n = B.n;
+  B.locked = new Array(n * n).fill(false); B.taps = 0; B.elapsed = 0;
+  B.anim = new Array(n * n).fill(0); B.wet = new Array(n * n).fill(0); B.wetDelay = new Array(n * n).fill(0);
+  B.wetSet = new Uint8Array(n * n); B.depth = new Array(n * n).fill(0); B.leaks = []; B.outlets = 0;
+  for (const m of B.solution) if (bits(m) === 1) B.outlets++;
+  flow(false);
+}
+
+function showWon() {
+  if (state !== 'won') return;
+  const underPar = B.taps <= B.par;
+  const over = B.taps - B.par;
+  const shareTxt = `Pipeline #${DAY_N} · ${B.n}×${B.n}\n🔧 ${B.taps} taps (par ${B.par}${underPar ? ' ⭐' : `, +${over}`})\n⏱ ${fmtTime(B.elapsed)}`;
+  const buttons = B.daily
+    ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'Practice', ghost: true, run: () => { startBoard('practice', 7); } }, { label: 'Menu', ghost: true, run: showMenu }]
+    : [{ label: 'New board', run: () => startBoard('practice', B.n) }, { label: 'Menu', ghost: true, run: showMenu }];
+  showCard(`
+    ${underPar ? '<div class="new">AT PAR</div>' : ''}
+    <h1>${B.daily ? `Daily #${DAY_N}` : 'Flowing'}</h1>
+    <div class="big">${B.taps}</div>
+    <p class="sub">taps · par ${B.par}${underPar ? '' : ` · ${over} over`}</p>
+    <div class="lines">
+      <div><span>Time</span><span>${fmtTime(B.elapsed)}</span></div>
+      ${B.daily ? `<div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next board</span><span id="countdown">${countdown()}</span></div>` : ''}
+    </div>
+  `, buttons);
+}
+function countdown() {
+  const d = new Date(); const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  const s = Math.floor((next - d) / 1000);
+  return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
+}
+function share(text) {
+  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
+  else navigator.clipboard?.writeText(text).then(done, () => {});
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused';
+  saveDaily(false);
+  showCard(`<h1>Paused</h1><p class="sub">${B.taps} taps · ${fmtTime(B.elapsed)}</p>`, [
+    { label: 'Resume', run: resume }, { label: 'Menu', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function tileAt(px, py) {
+  const { cs, x0, y0 } = layout();
+  const x = Math.floor((px - x0) / cs), y = Math.floor((py - y0) / cs);
+  if (x < 0 || y < 0 || x >= B.n || y >= B.n) return -1;
+  return y * B.n + x;
+}
+let press = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'playing') return;
+  const i = tileAt(e.clientX, e.clientY);
+  if (i < 0) return;
+  cursor = null;
+  if (e.button === 2) { toggleLock(i); return; }
+  press = { i, id: e.pointerId, timer: setTimeout(() => { if (press && press.i === i) { toggleLock(i); press.used = true; } }, 450) };
+});
+canvas.addEventListener('pointerup', e => {
+  if (!press || press.id !== e.pointerId) return;
+  clearTimeout(press.timer);
+  if (!press.used && tileAt(e.clientX, e.clientY) === press.i) turn(press.i);
+  press = null;
+});
+canvas.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
+
+document.getElementById('lock-btn').addEventListener('click', e => { e.currentTarget.blur(); setLockMode(!lockMode); });
+document.getElementById('new-btn').addEventListener('click', e => { e.currentTarget.blur(); if (B && !B.daily) startBoard('practice', B.n); });
+document.getElementById('menu-btn').addEventListener('click', e => { e.currentTarget.blur(); saveDaily(false); showMenu(); });
+function setLockMode(on) { lockMode = on; document.getElementById('lock-btn').classList.toggle('on', on); }
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (state !== 'playing') return;
+  const n = B.n;
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+  if (mv) {
+    e.preventDefault();
+    if (cursor === null) { cursor = B.src; return; }
+    const x = Math.max(0, Math.min(n - 1, cursor % n + mv[0])), y = Math.max(0, Math.min(n - 1, ((cursor / n) | 0) + mv[1]));
+    cursor = y * n + x;
+    return;
+  }
+  if ((e.code === 'Space' || e.code === 'Enter') && cursor !== null) { e.preventDefault(); turn(cursor); }
+  if (e.code === 'KeyL') { if (cursor !== null) toggleLock(cursor); else setLockMode(!lockMode); }
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('pagehide', () => saveDaily(false));
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  update(dt);
+  draw();
+  const cd = document.getElementById('countdown');
+  if (cd && Math.floor(t) !== Math.floor(t - dt)) cd.textContent = countdown();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

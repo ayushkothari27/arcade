@@ -4,6 +4,9 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 
 | Game | Path | Description |
 |------|------|-------------|
+| **Swish** | `swish/` | Basketball shootout: swipe to shoot, swishes buy time on the shot clock, the hoop backs away and starts to slide |
+| **Pipeline** | `pipeline/` | Daily pipe puzzle: turn tiles so water reaches every outlet with no leaks; one answer per board, par on taps; practice boards too |
+| **Blackjack** | `blackjack/` | Six-deck blackjack vs the dealer: run up your chips, with an optional basic-strategy coach and Hi-Lo count |
 | **Shatter** | `shatter/` | Brick breaker: pop pixel-art pictures made of dots, multiply your balls, endless levels |
 | **Snake** | `snake/` | Classic snake: eat, grow, speed up; walls or wraparound mode, timed bonus gems |
 | **Trail** | `trail/` | Light-wall duel vs 1–3 CPU riders: cut them off, boost to race for space; first to 3 rounds |
