@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Kite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.5); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(370px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--pink); border-radius: 50%; filter: blur(80px); opacity: 0.28; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--yellow); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3.2rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(201,154,48,0.6); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.78rem; white-space: nowrap; margin-left: 10px; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--orange);
+      color: var(--text); font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  FIELD (logical units; scaled to fit the screen)
+// ─────────────────────────────────────────────────
+const FW = 400, FH = 700;
+const KITE_Y = 250;          // the kite's height on screen; the sky scrolls past it
+const FLYER_Y = FH - 46;
+const PULL = 7, DAMP = 2.6;  // string spring and air drag on the kite
+const FLYER_SPEED = 620;     // how fast the flyer can run after your finger
+const KITE_R = 14;
+const BOWS = 3;
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR, scale = 1, ox = 0, oy = 0;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  scale = Math.min(W / FW, H / FH);
+  ox = (W - FW * scale) / 2; oy = (H - FH * scale) / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false, windGain = null;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    // A soft, looping wind bed whose volume follows the gusts.
+    const buf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = buf.getChannelData(0);
+    let b = 0; for (let i = 0; i < d.length; i++) { b = b * 0.98 + (Math.random() * 2 - 1) * 0.02; d[i] = b * 4; }
+    const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
+    windGain = AC.createGain(); windGain.gain.value = 0;
+    src.connect(f); f.connect(windGain); windGain.connect(AC.destination); src.start();
+  } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 523 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  star: (n) => tone(note(n % 10), 0.25, { type: 'sine', vol: 0.07 }),
+  bow:  () => [0, 4, 7].forEach((k, i) => tone(523 * Math.pow(2, k / 12), 0.25, { type: 'sine', vol: 0.06, delay: i * 0.06 })),
+  hit:  () => { tone(160, 0.3, { type: 'sawtooth', vol: 0.07, to: 70 }); tone(90, 0.3, { vol: 0.1 }); },
+  fall: () => tone(400, 1.2, { type: 'sine', vol: 0.08, to: 60 }),
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let best = load('kite-best', 0);
+let calmBest = load('kite-calm-best', 0);
+
+// ─────────────────────────────────────────────────
+//  WORLD
+//  World y is altitude (up). The sky is laid out in rows as you climb.
+// ─────────────────────────────────────────────────
+const ROW = 120;
+let state = 'demo';      // demo | playing | paused | falling | over
+let G = null;
+
+function newGame(mode) {
+  G = {
+    mode,                       // 'sky' (hazards, score) | 'calm' (no fail) | 'demo'
+    alt: 0, climb: 95, time: 0,
+    kite: { x: FW / 2, vx: 0, tilt: 0, inv: 0, fallV: 0, y: KITE_Y },
+    flyer: { x: FW / 2, target: FW / 2 },
+    tail: Array.from({ length: 14 }, (_, i) => ({ x: FW / 2, y: KITE_Y + 18 + i * 8, px: FW / 2, py: KITE_Y + 18 + i * 8 })),
+    bows: BOWS, stars: 0, starRun: 0,
+    rows: [], nextRow: 1, gusts: [], parts: [], popups: [],
+    gustNow: 0, flash: 0, shake: 0,
+    bgStars: Array.from({ length: 70 }, () => ({ x: Math.random() * FW, y: Math.random() * 2000, r: Math.random() * 1.3 + 0.3 })),
+  };
+  while (G.nextRow * ROW < G.alt + FH * 2) spawnRow();
+}
+
+const altToY = a => KITE_Y - (a - G.alt);       // world altitude → screen y
+
+function spawnRow() {
+  const r = G.nextRow++;
+  const a = r * ROW + 300;
+  const lvl = Math.min(1, a / 9000);            // 0 → 1 over the first ~900 m
+  const hazards = G.mode === 'sky';
+  const row = { a, stars: [], clouds: [], birds: [] };
+
+  // Gust bands: drawn as flowing arrows, so you always see the push coming.
+  if (r % 3 === 0 && Math.random() < 0.55 + lvl * 0.35) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    const h = 150 + Math.random() * 120;
+    G.gusts.push({ a0: a, a1: a + h, dir, f: 160 + Math.random() * (120 + lvl * 260) });
+  }
+  const inGust = G.gusts.some(g => a >= g.a0 - 40 && a <= g.a1 + 40);
+
+  let hazard = false;
+  if (hazards && r > 3 && Math.random() < 0.3 + lvl * 0.4) {
+    hazard = true;
+    if (Math.random() < 0.3 + lvl * 0.25 && !inGust) {
+      // A bird crossing the row.
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      row.birds.push({ x: Math.random() * FW, dir, v: 50 + Math.random() * (40 + lvl * 80), flap: Math.random() * 6 });
+    } else {
+      // Storm clouds: one or two, always leaving a gap of at least 150 units.
+      const gapW = 170 - lvl * 20;
+      const gapX = 20 + Math.random() * (FW - 40 - gapW);
+      if (gapX > 60) row.clouds.push(cloud(Math.random() * (gapX - 60) + 30, a, Math.min(55, (gapX - 10) / 2)));
+      if (gapX + gapW < FW - 60) row.clouds.push(cloud(gapX + gapW + 30 + Math.random() * Math.max(0, FW - gapX - gapW - 90), a, Math.min(55, (FW - gapX - gapW - 10) / 2)));
+      row.gap = { x: gapX, w: gapW };
+    }
+  }
+  // Stars: a little line or arc, in the gap if there is one.
+  if (!hazard || Math.random() < 0.6) {
+    const cx = row.gap ? row.gap.x + row.gap.w / 2 : 50 + Math.random() * (FW - 100);
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) row.stars.push({ x: clamp(cx + (i - (n - 1) / 2) * 28, 24, FW - 24), a: a + (row.gap ? 0 : i * 22) + 40, got: false });
+  }
+  G.rows.push(row);
+}
+function cloud(x, a, r) {
+  r = Math.max(26, r);
+  return { x, a, r, puffs: [[0, 0, r], [-r * 0.7, -r * 0.15, r * 0.65], [r * 0.7, -r * 0.1, r * 0.7], [0, r * 0.35, r * 0.7]], seed: Math.random() * 10 };
+}
+
+// ─────────────────────────────────────────────────
+//  UPDATE
+// ─────────────────────────────────────────────────
+function update(dt) {
+  if (!G || state === 'paused' || state === 'over') return;
+  G.time += dt;
+  const k = G.kite, f = G.flyer;
+
+  if (state === 'falling') {
+    k.fallV += 600 * dt; k.y += k.fallV * dt; k.tilt += dt * 6;
+    updateTail(dt);
+    updateParts(dt);
+    if (k.y > FH + 80) { state = 'over'; showOver(); }
+    return;
+  }
+
+  // Demo: the flyer heads for the next star and away from hazards.
+  if (G.mode === 'demo') {
+    const ahead = G.rows.find(r => r.a > G.alt + 60);
+    if (ahead) f.target = ahead.gap ? ahead.gap.x + ahead.gap.w / 2 : ahead.stars[0] ? ahead.stars[0].x : FW / 2;
+  }
+
+  G.climb = Math.min(G.mode === 'calm' ? 120 : 210, 95 + G.alt * 0.012);
+  G.alt += G.climb * dt;
+
+  // Flyer runs after the finger, kite follows the flyer on its string.
+  const dx = f.target - f.x;
+  f.x += clamp(dx, -FLYER_SPEED * dt, FLYER_SPEED * dt);
+  let gust = 0;
+  for (const g of G.gusts) if (G.alt >= g.a0 && G.alt <= g.a1) gust += g.dir * g.f * Math.min(1, (G.alt - g.a0) / 30, (g.a1 - G.alt) / 30);
+  G.gustNow += (gust - G.gustNow) * Math.min(1, dt * 8);
+  k.vx += ((f.x - k.x) * PULL - k.vx * DAMP + G.gustNow) * dt;
+  k.x += k.vx * dt;
+  if (k.x < 16) { k.x = 16; k.vx = Math.abs(k.vx) * 0.3; }
+  if (k.x > FW - 16) { k.x = FW - 16; k.vx = -Math.abs(k.vx) * 0.3; }
+  k.tilt = clamp(k.vx * 0.0028, -0.6, 0.6);
+  k.inv = Math.max(0, k.inv - dt);
+  if (windGain) windGain.gain.value = muted ? 0 : Math.min(0.12, 0.02 + Math.abs(G.gustNow) / 3000);
+
+  updateTail(dt);
+
+  // Rows: stars, clouds, birds.
+  while (G.nextRow * ROW < G.alt + FH * 1.5) spawnRow();
+  for (const row of G.rows) {
+    for (const b of row.birds) {
+      b.x += b.dir * b.v * dt; b.flap += dt * 10;
+      if (b.x < 14) { b.x = 14; b.dir = 1; } if (b.x > FW - 14) { b.x = FW - 14; b.dir = -1; }
+    }
+    for (const s of row.stars) {
+      if (s.got) continue;
+      if (Math.hypot(s.x - k.x, altToY(s.a) - k.y) < KITE_R + 12) collect(s);
+    }
+    if (G.mode === 'sky' && k.inv === 0) {
+      for (const c of row.clouds) for (const [px, py, r] of c.puffs) {
+        if (Math.hypot(c.x + px - k.x, altToY(c.a) + py - k.y) < r * 0.85 + KITE_R * 0.6) { hit(c.x + px); break; }
+      }
+      for (const b of row.birds) if (Math.hypot(b.x - k.x, altToY(row.a) - k.y) < 12 + KITE_R * 0.7) hit(b.x);
+    }
+  }
+  G.rows = G.rows.filter(r => altToY(r.a) < FH + 120);
+  G.gusts = G.gusts.filter(g => altToY(g.a1) < FH + 60);
+  updateParts(dt);
+  G.flash = Math.max(0, G.flash - dt);
+  G.shake = Math.max(0, G.shake - dt * 30);
+  if (G.mode === 'demo' && G.alt > 6000) newGame('demo');
+}
+
+function updateTail(dt) {
+  const k = G.kite;
+  // Verlet rope hanging from the kite's bottom corner, blown by the climb and gusts.
+  const ax = Math.sin(k.tilt) * 14, ay = Math.cos(k.tilt) * 18;
+  const head = { x: k.x - ax, y: k.y + ay };
+  for (const p of G.tail) {
+    const vx = (p.x - p.px) * 0.94, vy = (p.y - p.py) * 0.94;
+    p.px = p.x; p.py = p.y;
+    // The climb streams the tail downward; gusts blow it sideways.
+    p.x += vx + G.gustNow * 0.6 * dt * dt;
+    p.y += vy + (300 + G.climb * 2) * dt * dt;
+  }
+  for (let it = 0; it < 4; it++) {
+    let prev = head;
+    for (const p of G.tail) {
+      const dx = p.x - prev.x, dy = p.y - prev.y, d = Math.hypot(dx, dy) || 1, seg = 8;
+      const m = (d - seg) / d;
+      p.x -= dx * m; p.y -= dy * m;
+      prev = p;
+    }
+  }
+}
+function updateParts(dt) {
+  for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt; }
+  G.parts = G.parts.filter(p => p.life > 0);
+  for (const p of G.popups) { p.life -= dt; p.y -= 30 * dt; }
+  G.popups = G.popups.filter(p => p.life > 0);
+}
+
+function collect(s) {
+  s.got = true;
+  G.stars++; G.starRun++;
+  const y = altToY(s.a);
+  for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2; G.parts.push({ x: s.x, y, vx: Math.cos(a) * 80, vy: Math.sin(a) * 80, life: 0.5, max: 0.5, c: '#E8C25A' }); }
+  if (G.mode === 'demo') return;
+  sfx.star(G.starRun);
+  // Every 10 stars in sky mode wins back a lost bow.
+  if (G.mode === 'sky' && G.starRun % 10 === 0 && G.bows < BOWS) {
+    G.bows++; sfx.bow();
+    G.popups.push({ text: '+1 BOW', x: G.kite.x, y: G.kite.y - 34, life: 1, max: 1, c: '#B85C8A' });
+  }
+}
+
+function hit(fromX) {
+  const k = G.kite;
+  G.bows--;
+  k.inv = 1.4;
+  k.vx += (k.x > fromX ? 1 : -1) * 260;
+  G.shake = 8; G.flash = 0.3;
+  G.starRun = 0;
+  sfx.hit();
+  for (let i = 0; i < 10; i++) { const a = Math.random() * Math.PI * 2; G.parts.push({ x: k.x, y: k.y + 30, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90, life: 0.7, max: 0.7, c: '#B85C8A' }); }
+  if (G.bows <= 0) { state = 'falling'; sfx.fall(); if (windGain) windGain.gain.value = 0; }
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function skyColor(t) {
+  // Dusk at the ground, deep night high up.
+  const stops = [[0, [43, 40, 72]], [0.4, [30, 30, 58]], [1, [16, 16, 32]]];
+  let i = 0; while (i < stops.length - 2 && t > stops[i + 1][0]) i++;
+  const [ta, a] = stops[i], [tb, b] = stops[i + 1];
+  const k = clamp((t - ta) / (tb - ta), 0, 1);
+  return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(',')})`;
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E'; ctx.fillRect(0, 0, W, H);
+  if (!G) return;
+  let shx = 0, shy = 0;
+  if (G.shake > 0) { shx = (Math.random() - 0.5) * G.shake; shy = (Math.random() - 0.5) * G.shake; }
+  ctx.setTransform(DPR * scale, 0, 0, DPR * scale, DPR * (ox + shx * scale), DPR * (oy + shy * scale));
+
+  const t = Math.min(1, G.alt / 12000);
+  const g = ctx.createLinearGradient(0, 0, 0, FH);
+  g.addColorStop(0, skyColor(t + 0.1)); g.addColorStop(1, skyColor(t));
+  ctx.fillStyle = g; ctx.fillRect(-300, -300, FW + 600, FH + 600);
+
+  // Distant stars, parallax.
+  for (const s of G.bgStars) {
+    const y = ((s.y + G.alt * 0.15) % 2000) - 600;
+    if (y < -10 || y > FH) continue;
+    ctx.fillStyle = `rgba(249,250,251,${0.15 + t * 0.5})`;
+    ctx.fillRect(s.x, y, s.r * 2, s.r * 2);
+  }
+  // The ground, sinking away as you climb.
+  const gy = altToY(0) + 400;
+  if (gy < FH + 40) {
+    ctx.fillStyle = '#22253D'; ctx.fillRect(-300, gy, FW + 600, 800);
+    ctx.fillStyle = 'rgba(58,143,114,0.35)'; ctx.fillRect(-300, gy, FW + 600, 3);
+  }
+
+  // Gust bands.
+  for (const gu of G.gusts) {
+    const y1 = altToY(gu.a1), y0 = altToY(gu.a0);
+    if (y0 < -20 || y1 > FH + 20) continue;
+    const strength = clamp(gu.f / 500, 0.25, 1);
+    ctx.fillStyle = `rgba(94,200,229,${0.04 + strength * 0.05})`;
+    ctx.fillRect(-300, y1, FW + 600, y0 - y1);
+    ctx.strokeStyle = `rgba(94,200,229,${0.18 + strength * 0.3})`;
+    ctx.lineWidth = 2; ctx.lineCap = 'round';
+    const sp = 30 + gu.f * 0.15, step = 46;
+    for (let yy = y1 + 22; yy < y0 - 10; yy += 34) {
+      const off = ((G.time * sp * gu.dir) % step + step) % step;
+      for (let x = -step + off + (Math.floor(yy / 34) % 2) * 23; x < FW + step; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x - gu.dir * 6, yy - 6); ctx.lineTo(x + gu.dir * 2, yy); ctx.lineTo(x - gu.dir * 6, yy + 6);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Rows.
+  for (const row of G.rows) {
+    const y = altToY(row.a);
+    if (y < -90 || y > FH + 90) continue;
+    for (const c of row.clouds) drawCloud(c, y);
+    for (const b of row.birds) drawBird(b, y);
+    for (const s of row.stars) if (!s.got) drawStar(s.x, altToY(s.a));
+  }
+
+  drawString();
+  drawTail();
+  drawKite();
+  drawFlyer();
+
+  for (const p of G.parts) {
+    ctx.globalAlpha = p.life / p.max; ctx.fillStyle = p.c;
+    ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+  for (const p of G.popups) {
+    ctx.globalAlpha = Math.min(1, p.life / p.max * 2);
+    ctx.font = '700 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = p.c;
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+
+  if (G.mode !== 'demo') drawHUD();
+  if (G.flash > 0) { ctx.fillStyle = `rgba(184,92,138,${G.flash * 0.4})`; ctx.fillRect(-300, -300, FW + 600, FH + 600); }
+}
+
+function drawCloud(c, y) {
+  const fl = Math.sin(G.time * 7 + c.seed) > 0.96;
+  for (const [px, py, r] of c.puffs) {
+    ctx.fillStyle = fl ? '#5A5D80' : '#3B3E5E';
+    ctx.beginPath(); ctx.arc(c.x + px, y + py, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  ctx.beginPath(); ctx.arc(c.x - c.r * 0.2, y - c.r * 0.25, c.r * 0.6, 0, Math.PI * 2); ctx.fill();
+  // A lightning mark says "this hurts".
+  ctx.strokeStyle = fl ? '#F9FAFB' : '#E8C25A'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(c.x + 3, y + c.r * 0.35); ctx.lineTo(c.x - 4, y + c.r * 0.7); ctx.lineTo(c.x + 3, y + c.r * 0.7); ctx.lineTo(c.x - 3, y + c.r * 1.05); ctx.stroke();
+}
+function drawBird(b, y) {
+  const w = Math.sin(b.flap) * 7;
+  ctx.strokeStyle = '#E0703D'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(b.x - 13, y - w); ctx.quadraticCurveTo(b.x - 6, y - 4, b.x, y + 2); ctx.quadraticCurveTo(b.x + 6, y - 4, b.x + 13, y - w); ctx.stroke();
+  ctx.fillStyle = '#E0703D'; ctx.beginPath(); ctx.arc(b.x + b.dir * 3, y + 1, 3, 0, Math.PI * 2); ctx.fill();
+}
+function drawStar(x, y) {
+  const r = 8 + Math.sin(G.time * 4 + x) * 1;
+  ctx.fillStyle = 'rgba(232,194,90,0.1)'; ctx.beginPath(); ctx.arc(x, y, r * 1.7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#E8C25A';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+function drawString() {
+  const k = G.kite, f = G.flyer;
+  const hx = f.x + 6, hy = FLYER_Y - 26;
+  // Sags with slack, and bows the way the gust pushes.
+  const slack = clamp(1 - Math.abs(k.x - f.x) / 300, 0.2, 1);
+  const cx = (hx + k.x) / 2 - G.gustNow * 0.12, cy = (hy + k.y) / 2 + 60 * slack;
+  ctx.strokeStyle = 'rgba(249,250,251,0.55)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(cx, cy, k.x, k.y + 6); ctx.stroke();
+}
+function drawTail() {
+  const k = G.kite;
+  ctx.strokeStyle = 'rgba(249,250,251,0.6)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(k.x - Math.sin(k.tilt) * 18, k.y + Math.cos(k.tilt) * 18);
+  for (const p of G.tail) ctx.lineTo(p.x, p.y);
+  ctx.stroke();
+  // Bows: one per life.
+  const idx = [3, 7, 11];
+  for (let i = 0; i < BOWS; i++) {
+    const p = G.tail[idx[i]];
+    const on = i < G.bows;
+    ctx.fillStyle = on ? '#B85C8A' : 'rgba(255,255,255,0.12)';
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 7, p.y - 5); ctx.lineTo(p.x - 7, p.y + 5); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 7, p.y - 5); ctx.lineTo(p.x + 7, p.y + 5); ctx.closePath(); ctx.fill();
+  }
+}
+function drawKite() {
+  const k = G.kite;
+  if (k.inv > 0 && Math.floor(k.inv * 12) % 2 === 0) return;
+  ctx.save();
+  ctx.translate(k.x, k.y); ctx.rotate(k.tilt);
+  const top = [0, -22], right = [16, -4], bot = [0, 18], left = [-16, -4];
+  const quad = (a, b, c) => { ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(...a); ctx.lineTo(...b); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); };
+  quad(top, right, '#E0703D'); quad(right, bot, '#C8572E'); quad(bot, left, '#E8C25A'); quad(left, top, '#C99A30');
+  ctx.strokeStyle = 'rgba(30,20,20,0.5)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(...top); ctx.lineTo(...bot); ctx.moveTo(...left); ctx.lineTo(...right); ctx.stroke();
+  ctx.restore();
+}
+function drawFlyer() {
+  const f = G.flyer, y = FLYER_Y;
+  const run = Math.abs(f.target - f.x) > 4 ? Math.sin(G.time * 18) * 4 : 0;
+  ctx.strokeStyle = '#D1D5DB'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(f.x, y - 22); ctx.lineTo(f.x, y - 6);
+  ctx.moveTo(f.x, y - 6); ctx.lineTo(f.x - 5 + run, y + 8); ctx.moveTo(f.x, y - 6); ctx.lineTo(f.x + 5 - run, y + 8);
+  ctx.moveTo(f.x, y - 18); ctx.lineTo(f.x + 7, y - 26);
+  ctx.stroke();
+  ctx.fillStyle = '#D1D5DB'; ctx.beginPath(); ctx.arc(f.x, y - 28, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(f.x, y + 10, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
+}
+function drawHUD() {
+  const m = Math.floor(G.alt / 10);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 44px "Fraunces", Georgia, serif';
+  ctx.fillText(`${m}m`, FW / 2, 78);
+  ctx.font = '500 11px "Space Grotesk", sans-serif'; ctx.fillStyle = 'rgba(156,163,175,0.85)';
+  const b = G.mode === 'calm' ? calmBest : best;
+  ctx.fillText(G.mode === 'calm' ? `CALM · ${G.stars} ★` : `${G.stars} ★  ·  SCORE ${score()}${b ? `  ·  BEST ${Math.max(b, score())}` : ''}`, FW / 2, 98);
+  if (G.mode === 'sky' && G.starRun > 0 && G.bows < BOWS) {
+    ctx.fillStyle = '#B85C8A';
+    ctx.fillText(`${10 - G.starRun % 10} more ★ for a bow`, FW / 2, 116);
+  }
+}
+const score = () => Math.floor(G.alt / 10) + G.stars * 25;
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run(); }));
+  overlay.classList.remove('hidden');
+}
+
+let lastMode = 'sky';
+function showMenu() {
+  newGame('demo');
+  state = 'demo';
+  showCard(`
+    <h1>K<em>ite</em></h1>
+    <p class="sub">Run left and right to steer your kite on its string. Blue bands are gusts: the arrows show which way they push. Catch stars and climb.</p>
+    <div class="modes">
+      <button class="mode" data-m="sky"><span><b>Sky</b><small>Storm clouds and birds tear off a bow. Lose all three and you fall. Every 10 stars wins one back.</small></span><span>${best ? `best ${best}` : '→'}</span></button>
+      <button class="mode" data-m="calm"><span><b>Calm</b><small>Just wind and stars. No way to fall.</small></span><span>${calmBest ? `best ${calmBest}★` : '→'}</span></button>
+    </div>
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); start(el.dataset.m); }));
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Steer: drag, move the mouse, or ←/→ · Pause: P · Mute: M</p>`);
+}
+
+function start(mode) {
+  lastMode = mode;
+  newGame(mode);
+  state = 'playing';
+  hideCard();
+}
+function quit() {
+  // Calm runs end when you choose to land.
+  if (G && G.mode === 'calm' && G.stars > calmBest) { calmBest = G.stars; save('kite-calm-best', calmBest); }
+  showMenu();
+}
+
+function showOver() {
+  const s = score();
+  const newBest = s > best;
+  if (newBest) { best = s; save('kite-best', best); }
+  if (windGain) windGain.gain.value = 0;
+  showCard(`
+    ${newBest ? '<div class="new">NEW BEST</div>' : ''}
+    <div class="big">${s}</div>
+    <p class="sub">points</p>
+    <div class="lines">
+      <div><span>Height</span><span>${Math.floor(G.alt / 10)}m</span></div>
+      <div><span>Stars</span><span>${G.stars} × 25</span></div>
+      <div><span>Best</span><span>${best}</span></div>
+    </div>
+  `, [{ label: 'Again', run: () => start('sky') }, { label: 'Menu', ghost: true, run: showMenu }]);
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Space to go again</p>`);
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused';
+  if (windGain) windGain.gain.value = 0;
+  const calm = G.mode === 'calm';
+  showCard(`<h1>Paused</h1><p class="sub">${Math.floor(G.alt / 10)}m · ${G.stars} ★</p>`, [
+    { label: 'Resume', run: resume },
+    { label: calm ? 'Land' : 'Quit', ghost: true, run: quit },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+const toFieldX = e => (e.clientX - ox) / scale;
+let dragging = false;
+canvas.addEventListener('pointerdown', e => { ensureAudio(); e.preventDefault(); dragging = true; if (G && state === 'playing') G.flyer.target = clamp(toFieldX(e), 14, FW - 14); });
+canvas.addEventListener('pointermove', e => {
+  // Mouse steers on hover; touch steers while the finger is down.
+  if (!G || state !== 'playing') return;
+  if (e.pointerType === 'mouse' || dragging) G.flyer.target = clamp(toFieldX(e), 14, FW - 14);
+});
+window.addEventListener('pointerup', () => { dragging = false; });
+const held = new Set();
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) { held.add(e.code); e.preventDefault(); }
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (state === 'paused') resume();
+    else if (state === 'over') start(lastMode);
+  }
+});
+window.addEventListener('keyup', e => held.delete(e.code));
+function keySteer(dt) {
+  if (!G || state !== 'playing') return;
+  const l = held.has('ArrowLeft') || held.has('KeyA'), r = held.has('ArrowRight') || held.has('KeyD');
+  if (l || r) G.flyer.target = clamp(G.flyer.x + (r - l) * 60, 14, FW - 14);
+}
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  keySteer(dt);
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

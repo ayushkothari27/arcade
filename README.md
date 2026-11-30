@@ -4,6 +4,9 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 
 | Game | Path | Description |
 |------|------|-------------|
+| **Poker** | `poker/` | No-limit Texas Hold'em tournament vs five CPU players with distinct styles; rising blinds, side pots, hand history; laid out for big screens |
+| **Drift** | `drift/` | Top-down drift racer: throttle stuck open, hold a turn to slide; chain drifts for a multiplier over 3 laps on 3 tracks |
+| **Kite** | `kite/` | Run to steer a kite on its string through visible gusts; dodge storms and birds, catch stars; a calm mode with no fail |
 | **Swish** | `swish/` | Basketball shootout: swipe to shoot, swishes buy time on the shot clock, the hoop backs away and starts to slide |
 | **Pipeline** | `pipeline/` | Daily pipe puzzle: turn tiles so water reaches every outlet with no leaks; one answer per board, par on taps; practice boards too |
 | **Blackjack** | `blackjack/` | Six-deck blackjack vs the dealer: run up your chips, with an optional basic-strategy coach and Hi-Lo count |

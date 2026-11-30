@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Poker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --red: #D0533A; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+      /* Everything scales with the viewport, so a TV gets a big table and big cards. */
+      --u: clamp(7px, min(1.05vw, 1.6vh), 22px);
+      --cw: calc(var(--u) * 5.4);
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+      font-size: calc(var(--u) * 1.5);
+    }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    .topbtns { position: fixed; top: max(10px, env(safe-area-inset-top, 0px)); right: 14px; display: flex; gap: 14px; z-index: 20; }
+    .topbtns button { background: none; border: none; color: var(--muted); font: inherit; font-size: 0.8rem; cursor: pointer; }
+    .topbtns button:hover { color: var(--text); }
+
+    .app { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr auto; }
+    .main { position: relative; display: flex; flex-direction: column; min-width: 0; padding: calc(var(--u) * 4) calc(var(--u) * 2) calc(var(--u) * 1.5); }
+    .info { display: flex; justify-content: center; gap: calc(var(--u) * 3); color: var(--muted); font-size: 0.72em; letter-spacing: 0.08em; }
+    .info b { color: var(--text); font-weight: 600; letter-spacing: 0; }
+
+    /* ── Table ─────────────────────────── */
+    .tablewrap { flex: 1; position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; }
+    .table {
+      position: relative; width: min(100%, calc((100vh - var(--u) * 20) * 1.9)); aspect-ratio: 2.05 / 1;
+      max-height: 100%;
+    }
+    .felt {
+      position: absolute; inset: 9% 7%; border-radius: 999px;
+      background: radial-gradient(70% 70% at 50% 40%, #2F6E5B 0%, #1F4D42 60%, #1A3A35 100%);
+      box-shadow: 0 0 0 calc(var(--u) * 1.2) #2B2E48, 0 0 0 calc(var(--u) * 1.5) rgba(255,255,255,0.08), 0 calc(var(--u) * 3) calc(var(--u) * 8) rgba(0,0,0,0.5), inset 0 0 calc(var(--u) * 6) rgba(0,0,0,0.35);
+    }
+    .center { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1); }
+    .board { display: flex; gap: calc(var(--u) * 0.6); min-height: calc(var(--cw) * 1.4); }
+    .slot { width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * 0.1); border: 1px dashed rgba(255,255,255,0.12); }
+    .pot { font-family: 'Fraunces', Georgia, serif; font-size: 1.15em; display: flex; gap: 0.6em; align-items: center; }
+    .pot small { font-family: 'Space Grotesk', sans-serif; color: rgba(249,250,251,0.65); font-size: 0.62em; letter-spacing: 0.12em; }
+    .handname { min-height: 1.3em; font-size: 0.85em; color: #E8C25A; font-weight: 600; text-align: center; }
+
+    .seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; width: calc(var(--u) * 15); transition: opacity 0.3s; }
+    .seat.folded { opacity: 0.38; }
+    .seat.out { opacity: 0.15; }
+    .seat .cards { display: flex; height: calc(var(--cw) * 1.4 * 0.82); margin-bottom: calc(var(--u) * -1.2); z-index: 1; }
+    .seat .cards .c { width: calc(var(--cw) * 0.82); height: calc(var(--cw) * 1.4 * 0.82); }
+    .seat .cards .c + .c { margin-left: calc(var(--cw) * -0.3); }
+    .seat.me .cards { height: calc(var(--cw) * 1.4 * 1.08); }
+    .seat.me .cards .c { width: calc(var(--cw) * 1.08); height: calc(var(--cw) * 1.4 * 1.08); }
+    .seat.me .cards .c + .c { margin-left: calc(var(--cw) * -0.2); }
+    .plate {
+      position: relative; z-index: 2; min-width: calc(var(--u) * 13); padding: calc(var(--u) * 0.6) calc(var(--u) * 1.2); border-radius: calc(var(--u) * 1.2);
+      background: rgba(26,26,46,0.94); border: 1px solid var(--border); text-align: center; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .seat.turn .plate { border-color: #E8C25A; box-shadow: 0 0 0 2px rgba(232,194,90,0.35), 0 0 calc(var(--u) * 2) rgba(232,194,90,0.3); }
+    .seat.win .plate { border-color: #7BC47F; box-shadow: 0 0 calc(var(--u) * 2.4) rgba(123,196,127,0.5); }
+    .plate .nm { font-weight: 700; font-size: 0.9em; display: flex; justify-content: center; gap: 0.4em; align-items: center; }
+    .plate .st { font-family: 'Fraunces', Georgia, serif; font-size: 1em; }
+    .plate .style { font-size: 0.62em; color: var(--muted); letter-spacing: 0.08em; }
+    .plate .act { position: absolute; left: 50%; bottom: calc(100% - 0.7em); z-index: 3; box-shadow: 0 0 0 2px rgba(26,26,46,0.9); transform: translateX(-50%); font-size: 0.68em; font-weight: 700; letter-spacing: 0.06em; padding: 0.1em 0.6em; border-radius: 999px; background: #2B2E48; white-space: nowrap; opacity: 0; transition: opacity 0.2s; }
+    .plate .act.on { opacity: 1; }
+    .dealerbtn { width: 1.5em; height: 1.5em; border-radius: 50%; background: #F4F1EA; color: #1A1A2E; font-size: 0.6em; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+    .bet { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.35em; font-weight: 700; font-size: 0.82em; transition: opacity 0.2s; }
+    .bet i { width: 1.1em; height: 1.1em; border-radius: 50%; background: var(--orange); border: 2px dashed rgba(255,255,255,0.55); display: inline-block; }
+    .bet.empty { opacity: 0; }
+
+    /* ── Cards ─────────────────────────── */
+    .c { width: var(--cw); height: calc(var(--cw) * 1.4); perspective: 600px; flex: none; animation: deal 0.3s cubic-bezier(.2,.8,.3,1) both; }
+    @keyframes deal { from { transform: translateY(-30px) scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
+    .c .in { position: relative; width: 100%; height: 100%; transition: transform 0.45s ease; transform-style: preserve-3d; }
+    .c.down .in { transform: rotateY(180deg); }
+    .face, .backf { position: absolute; inset: 0; border-radius: 10%/7%; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 3px 10px rgba(0,0,0,0.35); }
+    .face { background: #F4F1EA; color: #1E2033; padding: 7%; }
+    .face.red { color: var(--red); }
+    .face .rk { font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 1em; line-height: 1; }
+    .c .face { font-size: calc(var(--cw) * 0.3); }
+    .seat .cards .c .face { font-size: calc(var(--cw) * 0.82 * 0.3); }
+    .seat.me .cards .c .face { font-size: calc(var(--cw) * 1.08 * 0.3); }
+    .face .su { font-size: 0.8em; line-height: 1; }
+    .face .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.7em; }
+    .backf { transform: rotateY(180deg); background: repeating-linear-gradient(45deg, #4F52D8 0 5px, #5B5EE6 5px 10px); border: 2px solid #F4F1EA; }
+    .c.hl .face { box-shadow: 0 0 0 3px #E8C25A, 0 0 14px rgba(232,194,90,0.6); }
+    .c.dim .face { filter: brightness(0.55); }
+
+    /* ── Controls ──────────────────────── */
+    .controls { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 0.8); min-height: calc(var(--u) * 12); }
+    .row { display: flex; gap: calc(var(--u) * 0.8); justify-content: center; flex-wrap: wrap; align-items: center; }
+    .act-btn {
+      min-width: calc(var(--u) * 11); padding: calc(var(--u) * 1) calc(var(--u) * 1.4); border-radius: calc(var(--u) * 1.2); border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font: inherit; font-weight: 700; font-size: 0.95em; cursor: pointer;
+      transition: transform 0.1s, filter 0.1s, opacity 0.15s;
+    }
+    .act-btn small { display: block; font-weight: 500; font-size: 0.62em; color: var(--muted); margin-top: 1px; }
+    .act-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.15); }
+    .act-btn:disabled { opacity: 0.3; cursor: default; }
+    .act-btn.fold { border-color: rgba(208,83,58,0.4); }
+    .act-btn.call { background: rgba(58,143,114,0.35); border-color: rgba(123,196,127,0.4); }
+    .act-btn.raise { background: var(--orange); border-color: transparent; }
+    .sizer { display: flex; align-items: center; gap: calc(var(--u) * 0.8); font-size: 0.8em; color: var(--muted); }
+    .sizer input[type=range] { width: calc(var(--u) * 22); accent-color: var(--orange); }
+    .chipbtn { padding: 0.3em 0.8em; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 0.85em; cursor: pointer; }
+    .chipbtn:hover { border-color: rgba(200,87,46,0.6); }
+    .waiting { color: var(--muted); font-size: 0.85em; }
+    .hidden { display: none !important; }
+
+    /* ── Log (big screens) ─────────────── */
+    .log { width: clamp(220px, 22vw, 380px); border-left: 1px solid var(--border); background: rgba(255,255,255,0.02); display: flex; flex-direction: column; padding: calc(var(--u) * 4) calc(var(--u) * 1.4) calc(var(--u) * 1.4); }
+    .log h3 { font-size: 0.68em; letter-spacing: 0.16em; color: var(--muted); font-weight: 600; margin-bottom: 0.8em; }
+    .log ol { list-style: none; overflow-y: auto; flex: 1; font-size: 0.78em; display: flex; flex-direction: column; gap: 0.35em; padding-right: 4px; }
+    .log li { color: var(--muted); line-height: 1.35; }
+    .log li b { color: var(--text); font-weight: 600; }
+    .log li.street { color: #E8C25A; margin-top: 0.5em; font-weight: 600; letter-spacing: 0.06em; font-size: 0.9em; }
+    .log li.win { color: #7BC47F; }
+    .log li.hand { color: var(--text); border-top: 1px solid var(--border); padding-top: 0.6em; margin-top: 0.4em; font-weight: 700; }
+    @media (max-width: 900px), (max-aspect-ratio: 1/1) { .log { display: none; } .app { grid-template-columns: 1fr; } }
+    @media (max-aspect-ratio: 1/1) {
+      :root { --u: clamp(6px, 1.9vw, 14px); }
+      .table { aspect-ratio: 0.82 / 1; width: 100%; max-height: 100%; height: auto; }
+      .felt { inset: 7% 8%; border-radius: 42% / 28%; }
+    }
+
+    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 30; }
+    #overlay.hidden { display: none; }
+    .card { position: relative; width: min(400px, 100%); background: rgba(26,26,46,0.96); border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem; text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px); font-size: 16px; }
+    .card::before { content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px; background: var(--green); border-radius: 50%; filter: blur(80px); opacity: 0.3; pointer-events: none; }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--yellow); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.1rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.1rem; font-size: 0.88rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .opps { display: grid; gap: 6px; margin-bottom: 1.1rem; text-align: left; font-size: 0.82rem; }
+    .opps div { display: flex; justify-content: space-between; gap: 10px; padding: 0.45rem 0.8rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+    .opps span:last-child { color: var(--muted); text-align: right; }
+    .seg { display: flex; justify-content: center; gap: 6px; margin-bottom: 1.1rem; }
+    .seg button { padding: 0.45rem 0.9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: inherit; font-size: 0.82rem; cursor: pointer; }
+    .seg button.on { color: var(--text); border-color: rgba(201,154,48,0.6); background: rgba(201,154,48,0.14); }
+    .rules { font-size: 0.72rem; color: var(--muted); margin-bottom: 1.1rem; line-height: 1.5; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--orange); color: var(--text); font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<a class="back" href="../index.html">← arcade</a>
+<div class="topbtns"><button id="speed-btn">Speed: normal</button><button id="menu-btn">Menu</button></div>
+
+<div class="app">
+  <div class="main">
+    <div class="info"><span>HAND <b id="i-hand">1</b></span><span>BLINDS <b id="i-blinds">10/20</b></span><span>NEXT LEVEL IN <b id="i-next">8</b></span><span>PLAYERS LEFT <b id="i-left">6</b></span></div>
+    <div class="tablewrap">
+      <div class="table" id="table">
+        <div class="felt"></div>
+        <div class="center">
+          <div class="pot"><small>POT</small><span id="pot">0</span></div>
+          <div class="board" id="board"></div>
+          <div class="handname" id="handname"></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="row" id="you-ui">
+        <button class="act-btn fold" id="fold-btn">Fold<small>F</small></button>
+        <button class="act-btn call" id="call-btn">Check<small>C</small></button>
+        <button class="act-btn raise" id="raise-btn">Raise<small>R</small></button>
+      </div>
+      <div class="sizer" id="sizer">
+        <button class="chipbtn" data-p="0.5">½ pot</button>
+        <button class="chipbtn" data-p="0.75">¾ pot</button>
+        <button class="chipbtn" data-p="1">Pot</button>
+        <input type="range" id="size" min="0" max="100" step="1">
+        <button class="chipbtn" data-p="all">All in</button>
+      </div>
+      <div class="waiting hidden" id="waiting"></div>
+    </div>
+  </div>
+  <aside class="log"><h3>HAND HISTORY</h3><ol id="log"></ol></aside>
+</div>
+
+<div id="overlay" class="hidden"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  CARDS + HAND EVALUATION
+//  A card is rank*4 + suit, ranks 0..12 for 2..A.
+// ─────────────────────────────────────────────────
+const RANK = '23456789TJQKA', SUIT = '♠♥♦♣';
+const RNAME = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+const PLURAL = ['twos', 'threes', 'fours', 'fives', 'sixes', 'sevens', 'eights', 'nines', 'tens', 'jacks', 'queens', 'kings', 'aces'];
+const SING = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'jack', 'queen', 'king', 'ace'];
+const rk = c => c >> 2, su = c => c & 3;
+const CATS = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
+
+// Returns { v: comparable number, cat, best: the five cards used }.
+function evaluate(cards) {
+  const byRank = Array.from({ length: 13 }, () => []), bySuit = [[], [], [], []];
+  for (const c of cards) { byRank[rk(c)].push(c); bySuit[su(c)].push(c); }
+  const val = (cat, ks) => { let v = cat; for (let i = 0; i < 5; i++) v = v * 13 + (ks[i] ?? 0); return v; };
+  const straightTop = (have) => {   // have: Set of ranks
+    for (let r = 12; r >= 4; r--) {
+      let ok = true;
+      for (let k = 0; k < 5; k++) if (!have.has(r - k)) { ok = false; break; }
+      if (ok) return r;
+    }
+    // Wheel: A-2-3-4-5.
+    if ([12, 0, 1, 2, 3].every(x => have.has(x))) return 3;
+    return -1;
+  };
+  const pickStraight = (pool, top) => {
+    const out = [];
+    for (let k = 0; k < 5; k++) { const r = top - k < 0 ? 12 : top - k; out.push(pool.find(c => rk(c) === r)); }
+    return out;
+  };
+  const fs = bySuit.find(s => s.length >= 5);
+  if (fs) {
+    const top = straightTop(new Set(fs.map(rk)));
+    if (top >= 0) return { v: val(8, [top]), cat: 8, best: pickStraight(fs, top) };
+  }
+  const groups = [];
+  for (let r = 12; r >= 0; r--) if (byRank[r].length) groups.push({ r, n: byRank[r].length });
+  groups.sort((a, b) => b.n - a.n || b.r - a.r);
+  const kick = (excl, n) => cards.filter(c => !excl.includes(rk(c))).sort((a, b) => rk(b) - rk(a)).slice(0, n);
+  if (groups[0].n === 4) { const k = kick([groups[0].r], 1); return { v: val(7, [groups[0].r, rk(k[0])]), cat: 7, best: [...byRank[groups[0].r], ...k] }; }
+  if (groups[0].n === 3 && groups[1] && groups[1].n >= 2) {
+    return { v: val(6, [groups[0].r, groups[1].r]), cat: 6, best: [...byRank[groups[0].r], ...byRank[groups[1].r].slice(0, 2)] };
+  }
+  if (fs) { const b = fs.slice().sort((a, b) => rk(b) - rk(a)).slice(0, 5); return { v: val(5, b.map(rk)), cat: 5, best: b }; }
+  const st = straightTop(new Set(cards.map(rk)));
+  if (st >= 0) return { v: val(4, [st]), cat: 4, best: pickStraight(cards, st) };
+  if (groups[0].n === 3) { const k = kick([groups[0].r], 2); return { v: val(3, [groups[0].r, ...k.map(rk)]), cat: 3, best: [...byRank[groups[0].r], ...k] }; }
+  if (groups[0].n === 2 && groups[1] && groups[1].n === 2) {
+    const k = kick([groups[0].r, groups[1].r], 1);
+    return { v: val(2, [groups[0].r, groups[1].r, rk(k[0])]), cat: 2, best: [...byRank[groups[0].r], ...byRank[groups[1].r], ...k] };
+  }
+  if (groups[0].n === 2) { const k = kick([groups[0].r], 3); return { v: val(1, [groups[0].r, ...k.map(rk)]), cat: 1, best: [...byRank[groups[0].r], ...k] }; }
+  const k = kick([], 5);
+  return { v: val(0, k.map(rk)), cat: 0, best: k };
+}
+function describe(e) {
+  const r = e.best.map(rk);
+  switch (e.cat) {
+    case 8: return r[0] === 12 ? 'Royal flush' : `Straight flush, ${SING[r[0]]} high`;
+    case 7: return `Four ${PLURAL[r[0]]}`;
+    case 6: return `Full house, ${PLURAL[r[0]]} full of ${PLURAL[r[3]]}`;
+    case 5: return `Flush, ${SING[r[0]]} high`;
+    case 4: return `Straight, ${SING[r[0]]} high`;
+    case 3: return `Three ${PLURAL[r[0]]}`;
+    case 2: return `Two pair, ${PLURAL[r[0]]} and ${PLURAL[r[2]]}`;
+    case 1: return `Pair of ${PLURAL[r[0]]}`;
+    default: return `${SING[r[0]][0].toUpperCase() + SING[r[0]].slice(1)} high`;
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  CPU PLAYERS
+//  They never see your cards: they estimate their chances by dealing out
+//  random hands for everyone still in, then weigh that against the price.
+// ─────────────────────────────────────────────────
+const STYLES = {
+  rock:    { label: 'Rock',    desc: 'Plays few hands and rarely bluffs. A bet from them means something.', loose: -0.08, aggr: 0.35, bluff: 0.03, trap: 0.1 },
+  shark:   { label: 'Shark',   desc: 'Solid and aggressive. Raises good hands, bluffs now and then.', loose: 0.0, aggr: 0.7, bluff: 0.1, trap: 0.15 },
+  maniac:  { label: 'Maniac',  desc: 'Plays lots of hands and bets constantly. Call them down lighter.', loose: 0.12, aggr: 0.85, bluff: 0.28, trap: 0.0 },
+  station: { label: 'Station', desc: 'Calls almost anything, rarely raises. Never bluff them; value bet.', loose: 0.14, aggr: 0.15, bluff: 0.02, trap: 0.0 },
+  fox:     { label: 'Fox',     desc: 'Tricky. Slow-plays monsters and picks spots to bluff.', loose: 0.03, aggr: 0.55, bluff: 0.16, trap: 0.4 },
+};
+const CPUS = [
+  { name: 'Mara', style: 'shark' }, { name: 'Dex', style: 'maniac' }, { name: 'Juno', style: 'rock' },
+  { name: 'Otto', style: 'station' }, { name: 'Pip', style: 'fox' },
+];
+
+function equity(hole, board, nOpp, sims = 260) {
+  const used = new Set([...hole, ...board]);
+  const deck = []; for (let c = 0; c < 52; c++) if (!used.has(c)) deck.push(c);
+  let score = 0;
+  for (let s = 0; s < sims; s++) {
+    // Partial shuffle: only as many cards as needed.
+    const need = nOpp * 2 + (5 - board.length);
+    for (let i = 0; i < need; i++) { const j = i + Math.floor(Math.random() * (deck.length - i)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    const b = board.concat(deck.slice(nOpp * 2, need));
+    const mine = evaluate(hole.concat(b)).v;
+    let best = 0, ties = 0, lost = false;
+    for (let o = 0; o < nOpp; o++) {
+      const v = evaluate([deck[o * 2], deck[o * 2 + 1], ...b]).v;
+      if (v > mine) { lost = true; break; }
+      if (v === mine) ties++;
+    }
+    if (!lost) score += 1 / (ties + 1);
+  }
+  return score / sims;
+}
+
+// ─────────────────────────────────────────────────
+//  GAME STATE
+// ─────────────────────────────────────────────────
+const START_STACK = 1500;
+const LEVELS = [[10, 20], [15, 30], [25, 50], [50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600], [500, 1000], [800, 1600], [1000, 2000]];
+const HANDS_PER_LEVEL = 8;
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+const REC = load('poker', { played: 0, wins: 0, bestPlace: null, hands: 0, speed: 1 });
+
+let players = [];       // seat 0 is you
+let button = 0, handNo = 0, level = 0;
+let deck = [], board = [];
+let street = 'idle';    // idle | preflop | flop | turn | river | showdown
+let toAct = -1, currentBet = 0, minRaise = 0, lastAggressor = -1, raisesThisStreet = 0;
+let waitingYou = null;  // resolves with your action
+let paused = false, speed = REC.speed || 1, over = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function wait(ms) {
+  const step = 40; let t = 0;
+  while (t < ms / speed || paused) { await sleep(step); if (!paused) t += step; }
+}
+
+function newTournament() {
+  players = [{ name: 'You', you: true, stack: START_STACK }, ...CPUS.map(c => ({ ...c, stack: START_STACK }))].map((p, i) => ({ ...p, seat: i, cards: [], bet: 0, total: 0, folded: false, allIn: false, out: false, acted: false, lastAct: '', place: null }));
+  button = Math.floor(Math.random() * 6);
+  handNo = 0; level = 0; over = false;
+  $('log').innerHTML = '';
+  buildSeats();
+  render();
+}
+
+const live = () => players.filter(p => !p.out);
+const inHand = () => players.filter(p => !p.out && !p.folded);
+const canAct = p => !p.out && !p.folded && !p.allIn;
+function nextSeat(i, pred = p => !p.out) { for (let k = 1; k <= 6; k++) { const j = (i + k) % 6; if (pred(players[j])) return j; } return -1; }
+
+function shuffleDeck() {
+  deck = Array.from({ length: 52 }, (_, i) => i);
+  for (let i = 51; i > 0; i--) { const a = new Uint32Array(1); crypto.getRandomValues(a); const j = a[0] % (i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+}
+
+// ─────────────────────────────────────────────────
+//  A HAND
+// ─────────────────────────────────────────────────
+async function playHand() {
+  handNo++;
+  REC.hands++; save('poker', REC);
+  level = Math.min(LEVELS.length - 1, Math.floor((handNo - 1) / HANDS_PER_LEVEL));
+  const [sb, bb] = LEVELS[level];
+  for (const p of players) Object.assign(p, { cards: [], bet: 0, total: 0, folded: p.out, allIn: false, acted: false, lastAct: '', won: 0, startStack: p.stack });
+  board = []; shuffleDeck();
+  button = nextSeat(button);
+  const headsUp = live().length === 2;
+  const sbSeat = headsUp ? button : nextSeat(button);
+  const bbSeat = nextSeat(sbSeat);
+  log(`Hand ${handNo} · blinds ${sb}/${bb}`, 'hand');
+  street = 'preflop';
+  post(sbSeat, sb, 'SB'); post(bbSeat, bb, 'BB');
+  currentBet = bb; minRaise = bb; lastAggressor = bbSeat; raisesThisStreet = 0;
+  // Deal two each, starting left of the button.
+  for (let r = 0; r < 2; r++) {
+    let s = button;
+    for (let k = 0; k < live().length; k++) { s = nextSeat(s); players[s].cards.push(deck.pop()); }
+  }
+  render();
+  await wait(450);
+
+  const order = ['preflop', 'flop', 'turn', 'river'];
+  for (let si = 0; si < 4; si++) {
+    street = order[si];
+    if (si > 0) {
+      const n = si === 1 ? 3 : 1;
+      deck.pop();   // burn
+      for (let k = 0; k < n; k++) board.push(deck.pop());
+      for (const p of players) { p.bet = 0; p.acted = false; if (!p.folded) p.lastAct = ''; }
+      currentBet = 0; minRaise = bb; raisesThisStreet = 0;
+      log(`${street[0].toUpperCase() + street.slice(1)}: ${board.map(cardTxt).join(' ')}`, 'street');
+      render();
+      await wait(650);
+    }
+    if (inHand().length > 1 && players.filter(canAct).length > (players.some(p => canAct(p) && p.bet < currentBet) ? 0 : 1)) {
+      const first = si === 0 ? nextSeat(bbSeat, canAct) : nextSeat(button, canAct);
+      await bettingRound(first);
+    }
+    if (inHand().length === 1) break;
+  }
+  await finishHand();
+}
+
+function post(seat, amt, label) {
+  const p = players[seat];
+  const a = Math.min(amt, p.stack);
+  p.stack -= a; p.bet += a; p.total += a;
+  if (p.stack === 0) p.allIn = true;
+  p.lastAct = label;
+  log(`<b>${p.name}</b> posts ${label} ${a}`);
+}
+
+async function bettingRound(first) {
+  if (first < 0) return;
+  toAct = first;
+  while (true) {
+    if (inHand().length === 1) break;
+    const p = players[toAct];
+    const need = canAct(p) && (!p.acted || p.bet < currentBet);
+    if (need) {
+      render();
+      const a = p.you ? await yourAction() : await cpuAction(p);
+      apply(p, a);
+      render();
+      await wait(p.you ? 150 : 380);
+    }
+    // Done when everyone who can act has acted and matched.
+    const pending = players.filter(q => canAct(q) && (!q.acted || q.bet < currentBet));
+    if (!pending.length) break;
+    if (players.filter(canAct).length === 1 && players.filter(canAct)[0].bet >= currentBet) break;
+    toAct = nextSeat(toAct, canAct);
+    if (toAct < 0) break;
+  }
+  toAct = -1;
+}
+
+function apply(p, a) {
+  const toCall = currentBet - p.bet;
+  if (a.type === 'fold') { p.folded = true; p.lastAct = 'FOLD'; log(`<b>${p.name}</b> folds`); }
+  else if (a.type === 'check') { p.lastAct = 'CHECK'; log(`<b>${p.name}</b> checks`); }
+  else if (a.type === 'call') {
+    const amt = Math.min(toCall, p.stack);
+    p.stack -= amt; p.bet += amt; p.total += amt;
+    if (p.stack === 0) p.allIn = true;
+    p.lastAct = p.allIn ? 'ALL IN' : 'CALL';
+    log(`<b>${p.name}</b> calls ${amt}${p.allIn ? ' (all in)' : ''}`);
+  } else if (a.type === 'raise' && Math.min(a.to, p.bet + p.stack) <= currentBet) {
+    apply(p, { type: toCall > 0 ? 'call' : 'check' }); return;
+  } else if (a.type === 'raise') {
+    // a.to is the total this player will have in front of them this street.
+    const to = Math.min(a.to, p.bet + p.stack);
+    const add = to - p.bet;
+    const raiseBy = to - currentBet;
+    p.stack -= add; p.bet = to; p.total += add;
+    if (p.stack === 0) p.allIn = true;
+    if (raiseBy >= minRaise) {
+      // A full raise re-opens the betting for everyone.
+      minRaise = raiseBy;
+      for (const q of players) if (q !== p) q.acted = false;
+    }
+    const wasBet = currentBet === 0;
+    currentBet = Math.max(currentBet, to);
+    lastAggressor = p.seat;
+    if (!wasBet) raisesThisStreet++;
+    p.lastAct = p.allIn ? 'ALL IN' : wasBet ? 'BET' : 'RAISE';
+    log(`<b>${p.name}</b> ${wasBet ? 'bets' : 'raises to'} ${to}${p.allIn ? ' (all in)' : ''}`);
+  }
+  p.acted = true;
+}
+
+const potTotal = () => players.reduce((s, p) => s + p.total, 0);
+
+async function cpuAction(p) {
+  const a = await cpuDecide(p);
+  // Nobody left who could call a raise: just call or check.
+  if (a.type === 'raise' && !players.some(q => q !== p && canAct(q))) return { type: currentBet > p.bet ? 'call' : 'check' };
+  return a;
+}
+async function cpuDecide(p) {
+  const st = STYLES[p.style];
+  await wait(550 + Math.random() * 450);
+  const toCall = currentBet - p.bet;
+  const pot = potTotal();
+  const opp = inHand().length - 1;
+  const [, bb] = LEVELS[level];
+  const eq = equity(p.cards, board, Math.min(opp, 4), board.length ? 260 : 160);
+  const fair = 1 / (opp + 1);
+  const strength = eq / fair;                // 1 = average for this many players
+  const odds = toCall / (pot + toCall || 1);
+  const rnd = Math.random();
+  const maxTo = p.bet + p.stack;
+  const sizeTo = frac => {
+    const raw = currentBet + Math.max(minRaise, (pot + toCall) * frac);
+    return Math.min(maxTo, Math.round(raw / (bb / 2)) * (bb / 2));
+  };
+  const short = p.stack <= bb * 8;
+  // Each raise this street makes the next one need a better hand.
+  const heat = raisesThisStreet * 0.45;
+  const priceOk = eq >= odds * 1.05;
+
+  // Monsters: raise, or slow-play now and then.
+  if (strength > 2.0 + heat || eq > 0.8) {
+    if (rnd < st.trap && board.length < 5 && toCall < p.stack * 0.3) return toCall ? { type: 'call' } : { type: 'check' };
+    return { type: 'raise', to: short ? maxTo : sizeTo(0.6 + Math.random() * 0.5) };
+  }
+  // Strong: raise with aggression, otherwise call if the price is right.
+  if (strength > 1.5 + (board.length ? 0 : 0.15) - st.loose + heat) {
+    if (rnd < st.aggr && raisesThisStreet < 3) return { type: 'raise', to: short ? maxTo : sizeTo(0.5 + Math.random() * 0.3) };
+    if (!toCall) return { type: 'check' };
+    if (priceOk || strength > 1.45 + heat * 2) return { type: 'call' };
+  }
+  // Nobody has bet: bet for value with a decent hand, or bluff.
+  if (toCall === 0) {
+    if (strength > 1.15 && rnd < st.aggr * 0.7) return { type: 'raise', to: short ? maxTo : sizeTo(0.45) };
+    if (rnd < st.bluff * (opp <= 2 ? 1.5 : 0.7)) return { type: 'raise', to: sizeTo(0.5) };
+    return { type: 'check' };
+  }
+  // Facing a bet: call if the price is right (looser styles stretch it).
+  if (eq + st.loose * 0.4 >= odds * 1.15 || (toCall <= bb && strength > 1.05 - st.loose * 1.5)) {
+    if (rnd < st.bluff * 0.4 && opp <= 2 && board.length && board.length < 5 && raisesThisStreet < 2) return { type: 'raise', to: sizeTo(0.7) };
+    return { type: 'call' };
+  }
+  if (rnd < st.bluff * 0.25 && opp === 1 && board.length >= 3 && raisesThisStreet < 2) return { type: 'raise', to: sizeTo(0.8) };
+  return { type: 'fold' };
+}
+
+function yourAction() {
+  return new Promise(res => { waitingYou = res; renderControls(); });
+}
+function youAct(a) {
+  if (!waitingYou) return;
+  const f = waitingYou; waitingYou = null;
+  renderControls();
+  f(a);
+}
+
+async function finishHand() {
+  street = 'showdown';
+  const contenders = inHand();
+  if (contenders.length > 1) {
+    while (board.length < 5) { deck.pop(); board.push(deck.pop()); render(); await wait(500); }
+    log('Showdown', 'street');
+    for (const p of contenders) { p.shown = true; p.eval = evaluate(p.cards.concat(board)); log(`<b>${p.name}</b> shows ${p.cards.map(cardTxt).join(' ')} · ${describe(p.eval)}`); }
+    render();
+    await wait(700);
+  }
+  // Pots: one main pot and a side pot for each all-in level.
+  const levels = [...new Set(players.filter(p => p.total > 0 && !p.folded).map(p => p.total))].sort((a, b) => a - b);
+  let prev = 0, potIdx = 0, paid = 0, firstWinner = null;
+  const winners = new Set();
+  let bestEval = null;
+  for (const lv of levels) {
+    let amount = 0;
+    for (const p of players) amount += Math.max(0, Math.min(p.total, lv) - prev);
+    const elig = contenders.filter(p => p.total >= lv);
+    prev = lv;
+    if (!amount || !elig.length) continue;
+    let top = -1, ws = [];
+    for (const p of elig) {
+      const v = contenders.length > 1 ? p.eval.v : 0;
+      if (v > top) { top = v; ws = [p]; } else if (v === top) ws.push(p);
+    }
+    const share = Math.floor(amount / ws.length);
+    let rem = amount - share * ws.length;
+    // Odd chips go to the first winner left of the button.
+    ws.sort((a, b) => ((a.seat - button + 6) % 6) - ((b.seat - button + 6) % 6));
+    for (const w of ws) { const g = share + (rem-- > 0 ? 1 : 0); w.stack += g; w.won += g; winners.add(w); paid += g; }
+    firstWinner = firstWinner || ws[0];
+    const label = potIdx === 0 ? 'the pot' : `side pot ${potIdx}`;
+    log(`<b>${ws.map(w => w.name).join(' & ')}</b> ${ws.length > 1 ? 'split' : 'wins'} ${label} (${amount})${contenders.length > 1 ? ` with ${describe(ws[0].eval).toLowerCase()}` : ''}`, 'win');
+    if (potIdx === 0 && contenders.length > 1) bestEval = ws[0].eval;
+    potIdx++;
+  }
+  // Dead money above every live contribution (rare) goes with the main pot.
+  const left = potTotal() - paid;
+  if (left > 0 && firstWinner) { firstWinner.stack += left; firstWinner.won += left; }
+  for (const p of players) p.winner = winners.has(p);
+  showdownHL = bestEval ? new Set(bestEval.best) : null;
+  $('handname').textContent = bestEval ? describe(bestEval) : contenders.length === 1 ? `${contenders[0].name} ${contenders[0].you ? 'win' : 'wins'} ${contenders[0].won}` : '';
+  for (const p of players) p.total = 0, p.bet = 0;
+  render();
+  if (winners.has(players[0])) tone(660, 0.2, { type: 'sine', vol: 0.06 }), tone(880, 0.25, { type: 'sine', vol: 0.06, delay: 0.1 });
+  await wait(contenders.length > 1 ? 2600 : 1300);
+  showdownHL = null;
+  $('handname').textContent = '';
+  for (const p of players) { p.shown = false; p.winner = false; p.eval = null; }
+  // Bust-outs: of players knocked out together, the one who started the hand shorter places lower.
+  const before = live().length;
+  const busted = players.filter(p => !p.out && p.stack === 0).sort((a, b) => a.startStack - b.startStack);
+  busted.forEach((p, k) => { p.out = true; p.place = before - k; log(`<b>${p.name}</b> is out in ${ord(p.place)} place`, 'win'); });
+  render();
+}
+
+// ─────────────────────────────────────────────────
+//  TOURNAMENT LOOP
+// ─────────────────────────────────────────────────
+async function run() {
+  newTournament();
+  while (!over) {
+    await playHand();
+    if (players[0].out) { over = true; endTournament(false); break; }
+    if (live().length === 1) { over = true; endTournament(true); break; }
+    await wait(500);
+  }
+}
+function endTournament(won) {
+  REC.played++;
+  const place = won ? 1 : players[0].place;
+  if (won) REC.wins++;
+  if (REC.bestPlace === null || place < REC.bestPlace) REC.bestPlace = place;
+  save('poker', REC);
+  showCard(`
+    ${won ? '<div class="new">CHAMPION</div>' : ''}
+    <h1>${won ? 'You win' : `${ord(place)} place`}</h1>
+    <p class="sub">${won ? `You took every chip at the table in ${handNo} hands.` : `Knocked out on hand ${handNo}.`}</p>
+    <div class="lines">
+      <div><span>Tournaments</span><span>${REC.played}</span></div>
+      <div><span>Wins</span><span>${REC.wins}</span></div>
+      <div><span>Best finish</span><span>${ord(REC.bestPlace)}</span></div>
+    </div>
+  `, [{ label: 'New tournament', run: () => { hideCard(); run(); } }, { label: 'Menu', ghost: true, run: () => showMenu(true) }]);
+}
+
+// ─────────────────────────────────────────────────
+//  RENDER
+// ─────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+let showdownHL = null;
+const cardTxt = c => RNAME[rk(c)] + SUIT[su(c)];
+const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+
+// Seat positions around the oval (percent of the table box), you at the bottom.
+function seatPos(i) {
+  const portrait = matchMedia('(max-aspect-ratio: 1/1)').matches;
+  const L = portrait
+    ? [[50, 90], [15, 66], [15, 30], [50, 8], [85, 30], [85, 66]]
+    : [[50, 88], [13, 72], [13, 26], [50, 10], [87, 26], [87, 72]];
+  return L[i];
+}
+function betPos(i) {
+  const [x, y] = seatPos(i);
+  return [x + (50 - x) * 0.38, y + (47 - y) * 0.42];
+}
+
+function buildSeats() {
+  const t = $('table');
+  t.querySelectorAll('.seat, .bet').forEach(e => e.remove());
+  players.forEach((p, i) => {
+    t.insertAdjacentHTML('beforeend', `
+      <div class="seat ${p.you ? 'me' : ''}" id="seat${i}">
+        <div class="cards"></div>
+        <div class="plate"><div class="act"></div><div class="nm"><span>${p.name}</span><span class="dealerbtn hidden">D</span></div><div class="st"></div>${p.you ? '' : `<div class="style">${STYLES[p.style].label.toUpperCase()}</div>`}</div>
+      </div>
+      <div class="bet empty" id="bet${i}"><i></i><span></span></div>`);
+  });
+  layoutSeats();
+}
+function layoutSeats() {
+  players.forEach((p, i) => {
+    const [x, y] = seatPos(i), [bx, by] = betPos(i);
+    Object.assign($('seat' + i).style, { left: x + '%', top: y + '%' });
+    Object.assign($('bet' + i).style, { left: bx + '%', top: by + '%' });
+  });
+}
+window.addEventListener('resize', layoutSeats);
+
+function cardHTML(c, up, key, cls = '') {
+  const red = up && (su(c) === 1 || su(c) === 2);
+  return `<div class="c ${up ? '' : 'down'} ${cls}" data-k="${key}"><div class="in">
+    <div class="face ${red ? 'red' : ''}">${up ? `<div class="rk">${RNAME[rk(c)]}</div><div class="su">${SUIT[su(c)]}</div><div class="mid">${SUIT[su(c)]}</div>` : ''}</div>
+    <div class="backf"></div></div></div>`;
+}
+function syncCards(el, list, prefix) {
+  // list: [{c, up, cls}]
+  const have = [...el.children];
+  let i = 0;
+  for (; i < list.length && have[i] && have[i].dataset.k === `${prefix}${list[i].c}`; i++) {
+    const d = have[i];
+    const wasUp = !d.classList.contains('down');
+    if (wasUp !== list[i].up) { d.outerHTML = cardHTML(list[i].c, list[i].up, `${prefix}${list[i].c}`, list[i].cls); }
+    else { d.classList.toggle('hl', list[i].cls === 'hl'); d.classList.toggle('dim', list[i].cls === 'dim'); }
+  }
+  have.slice(i).forEach(x => x.remove());
+  for (; i < list.length; i++) el.insertAdjacentHTML('beforeend', cardHTML(list[i].c, list[i].up, `${prefix}${list[i].c}`, list[i].cls));
+}
+const hlCls = c => showdownHL ? (showdownHL.has(c) ? 'hl' : 'dim') : '';
+
+function render() {
+  const [sb, bb] = LEVELS[level];
+  $('i-hand').textContent = handNo;
+  $('i-blinds').textContent = `${sb}/${bb}`;
+  const nextIn = (level + 1) * HANDS_PER_LEVEL - handNo;
+  $('i-next').textContent = level >= LEVELS.length - 1 ? '—' : nextIn <= 0 ? 'next hand' : `${nextIn} hand${nextIn > 1 ? 's' : ''}`;
+  $('i-left').textContent = live().length;
+  $('pot').textContent = potTotal().toLocaleString();
+
+  const slots = [];
+  for (let i = 0; i < 5; i++) slots.push(board[i] !== undefined ? { c: board[i], up: true, cls: hlCls(board[i]) } : null);
+  const bEl = $('board');
+  const real = slots.filter(Boolean);
+  syncCards(bEl, real, 'b');
+  bEl.querySelectorAll('.slot').forEach(s => s.remove());
+  for (let i = real.length; i < 5; i++) bEl.insertAdjacentHTML('beforeend', '<div class="slot"></div>');
+
+  players.forEach((p, i) => {
+    const s = $('seat' + i);
+    s.classList.toggle('folded', p.folded && !p.out);
+    s.classList.toggle('out', p.out);
+    s.classList.toggle('turn', toAct === i && street !== 'showdown');
+    s.classList.toggle('win', !!p.winner);
+    s.querySelector('.st').textContent = p.out ? `out · ${ord(p.place)}` : p.stack.toLocaleString();
+    s.querySelector('.dealerbtn').classList.toggle('hidden', button !== i || p.out);
+    const act = s.querySelector('.act');
+    act.textContent = p.lastAct; act.classList.toggle('on', !!p.lastAct && !p.out);
+    const show = p.you || p.shown;
+    syncCards(s.querySelector('.cards'), p.folded && !p.you ? [] : p.cards.map(c => ({ c, up: show, cls: p.shown ? hlCls(c) : '' })), `s${i}-`);
+    const b = $('bet' + i);
+    b.classList.toggle('empty', !p.bet);
+    b.querySelector('span').textContent = p.bet ? p.bet.toLocaleString() : '';
+  });
+  renderControls();
+}
+
+function legal() {
+  const p = players[0];
+  const toCall = currentBet - p.bet;
+  const maxTo = p.bet + p.stack;
+  const minTo = Math.min(maxTo, currentBet + minRaise);
+  return { p, toCall, maxTo, minTo, canRaise: maxTo > currentBet && players.some(q => q !== p && canAct(q)) };
+}
+let raiseTo = 0;
+function renderControls() {
+  const mine = !!waitingYou;
+  $('you-ui').classList.toggle('hidden', !mine);
+  $('sizer').classList.toggle('hidden', !mine);
+  const w = $('waiting');
+  w.classList.toggle('hidden', mine);
+  if (!mine) {
+    const p = players[0];
+    w.textContent = !p ? '' : p.out ? 'You are out. The table plays on…' : street === 'showdown' ? '' : toAct >= 0 ? `${players[toAct].name} is thinking…` : '';
+    return;
+  }
+  const { toCall, maxTo, minTo, canRaise } = legal();
+  $('call-btn').firstChild.textContent = toCall === 0 ? 'Check' : toCall >= players[0].stack ? `Call all in ${players[0].stack}` : `Call ${toCall}`;
+  $('fold-btn').disabled = false;
+  $('raise-btn').disabled = !canRaise;
+  const sz = $('size');
+  sz.min = minTo; sz.max = maxTo; sz.step = Math.max(1, LEVELS[level][1] / 2);
+  if (raiseTo < minTo || raiseTo > maxTo) raiseTo = minTo;
+  sz.value = raiseTo;
+  $('sizer').style.visibility = canRaise ? 'visible' : 'hidden';
+  $('raise-btn').firstChild.textContent = raiseTo >= maxTo ? `All in ${maxTo}` : `${currentBet === 0 ? 'Bet' : 'Raise to'} ${raiseTo}`;
+}
+
+const logEl = () => $('log');
+function log(html, cls = '') {
+  const li = document.createElement('li');
+  li.className = cls;
+  li.innerHTML = html.replace(/<b>You<\/b> (post|fold|check|call|bet|raise|show|win)s\b/, '<b>You</b> $1').replace('<b>You</b> is out', '<b>You</b> are out');
+  logEl().appendChild(li);
+  while (logEl().children.length > 300) logEl().firstChild.remove();
+  logEl().scrollTop = logEl().scrollHeight;
+}
+
+// ─────────────────────────────────────────────────
+//  AUDIO (light)
+// ─────────────────────────────────────────────────
+let AC = null, muted = false;
+function ensureAudio() { if (AC) { if (AC.state === 'suspended') AC.resume(); return; } try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+function tone(freq, dur, { type = 'triangle', vol = 0.08, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = $('overlay'), card = $('card');
+function showCard(html, buttons) {
+  card.innerHTML = html + `<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>`;
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run(); }));
+  overlay.classList.remove('hidden');
+}
+function hideCard() { overlay.classList.add('hidden'); }
+
+let started = false;
+function showMenu(fresh = false) {
+  if (started && !over) paused = true;
+  showCard(`
+    <h1>Po<em>ker</em></h1>
+    <p class="sub">No-limit Texas Hold'em. You and five CPU players start with ${START_STACK.toLocaleString()} chips each. Blinds go up every ${HANDS_PER_LEVEL} hands, and the last player with chips wins.</p>
+    <div class="opps">${CPUS.map(c => `<div><span><b>${c.name}</b> · ${STYLES[c.style].label}</span><span>${STYLES[c.style].desc}</span></div>`).join('')}</div>
+    <p class="rules">The CPU players never see your cards. They judge their hands by simulating random deals, then weigh their chances against the price of calling, each in their own style.</p>
+    ${REC.played ? `<div class="lines"><div><span>Tournaments</span><span>${REC.played}</span></div><div><span>Wins</span><span>${REC.wins}</span></div><div><span>Best finish</span><span>${ord(REC.bestPlace)}</span></div></div>` : ''}
+  `, started && !over && !fresh
+    ? [{ label: 'Resume', run: () => { paused = false; hideCard(); } }, { label: 'New tournament', ghost: true, run: () => location.reload() }]
+    : [{ label: 'Deal me in', run: () => { hideCard(); paused = false; if (!started || over) { started = true; run(); } } }]);
+  card.insertAdjacentHTML('beforeend', `<p class="hint">F fold · C check/call · R raise · ↑/↓ size · A all in · Space speeds up the CPUs · Esc pause</p>`);
+}
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+$('fold-btn').addEventListener('click', () => { ensureAudio(); const { toCall } = legal(); youAct(toCall === 0 ? { type: 'check' } : { type: 'fold' }); });
+$('call-btn').addEventListener('click', () => { ensureAudio(); const { toCall } = legal(); youAct(toCall === 0 ? { type: 'check' } : { type: 'call' }); });
+$('raise-btn').addEventListener('click', () => { ensureAudio(); if (legal().canRaise) youAct({ type: 'raise', to: raiseTo }); });
+$('size').addEventListener('input', e => { raiseTo = +e.target.value; renderControls(); });
+document.querySelectorAll('#sizer .chipbtn').forEach(b => b.addEventListener('click', () => {
+  const { maxTo, minTo, toCall } = legal();
+  if (b.dataset.p === 'all') raiseTo = maxTo;
+  else {
+    const pot = potTotal() + toCall;
+    raiseTo = Math.round(Math.max(minTo, Math.min(maxTo, currentBet + pot * +b.dataset.p)));
+  }
+  renderControls();
+}));
+$('menu-btn').addEventListener('click', () => showMenu());
+const SPEEDS = [[1, 'normal'], [2.2, 'fast'], [0.6, 'slow']];
+function setSpeed(v) { speed = v; REC.speed = v; save('poker', REC); $('speed-btn').textContent = `Speed: ${SPEEDS.find(s => s[0] === v)[1]}`; }
+$('speed-btn').addEventListener('click', () => { const i = SPEEDS.findIndex(s => s[0] === speed); setSpeed(SPEEDS[(i + 1) % SPEEDS.length][0]); });
+setSpeed(SPEEDS.some(s => s[0] === speed) ? speed : 1);
+
+let spaceFast = false;
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (!overlay.classList.contains('hidden')) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') { showMenu(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (e.code === 'Space' && !waitingYou) { e.preventDefault(); if (!spaceFast) { spaceFast = true; speed *= 4; } return; }
+  if (!waitingYou) return;
+  const L = legal();
+  if (e.code === 'KeyF') youAct(L.toCall === 0 ? { type: 'check' } : { type: 'fold' });
+  else if (e.code === 'KeyC') youAct(L.toCall === 0 ? { type: 'check' } : { type: 'call' });
+  else if (e.code === 'KeyR' && L.canRaise) youAct({ type: 'raise', to: raiseTo });
+  else if (e.code === 'KeyA' && L.canRaise) { raiseTo = L.maxTo; renderControls(); }
+  else if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && L.canRaise) {
+    e.preventDefault();
+    const step = LEVELS[level][1];
+    raiseTo = Math.max(L.minTo, Math.min(L.maxTo, raiseTo + (e.code === 'ArrowUp' ? step : -step)));
+    renderControls();
+  }
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space' && spaceFast) { spaceFast = false; speed /= 4; } });
+window.addEventListener('blur', () => {
+  if (spaceFast) { spaceFast = false; speed /= 4; }
+  if (started && !over && overlay.classList.contains('hidden')) showMenu();
+});
+
+// ─────────────────────────────────────────────────
+//  START
+// ─────────────────────────────────────────────────
+newTournament();
+showMenu(true);
+</script>
+</body>
+</html>
