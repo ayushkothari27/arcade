@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Ricochet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+
+    #tools {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(18px, env(safe-area-inset-bottom, 0px));
+      display: none; gap: 8px; z-index: 5; align-items: center;
+    }
+    body.playing #tools { display: flex; }
+    .tool {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); border-radius: 14px; padding: 10px 16px; font-size: 0.85rem; font-weight: 600;
+    }
+    .tool:hover { color: var(--text); }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--pink); border-radius: 50%; filter: blur(80px); opacity: 0.25; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: #E39AC0; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(184,92,138,0.7); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.78rem; }
+    .mode.daily { border-color: rgba(184,92,138,0.45); background: rgba(184,92,138,0.09); }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--pink);
+      color: var(--text); font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tools">
+  <button class="tool" id="undo-btn" title="Undo (U or Z)">↶ Undo</button>
+  <button class="tool" id="restart-btn" title="Restart (R)">Restart</button>
+  <button class="tool" id="new-btn">New board</button>
+  <button class="tool" id="menu-btn">Menu</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  BOARD
+//  The puck slides until a block or the edge stops it. Stop it on the ring.
+//  Passing over the ring doesn't count.
+// ─────────────────────────────────────────────────
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // up right down left
+
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+// Where a slide from cell i in direction d ends (i itself if it can't move).
+function slide(blocks, n, i, d) {
+  let x = i % n, y = (i / n) | 0;
+  for (;;) {
+    const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+    if (nx < 0 || ny < 0 || nx >= n || ny >= n || blocks[ny * n + nx]) return y * n + x;
+    x = nx; y = ny;
+  }
+}
+
+// Fewest moves to every resting cell, and how many shortest routes reach it.
+function bfs(blocks, n, start) {
+  const dist = new Int16Array(n * n).fill(-1), ways = new Float64Array(n * n);
+  dist[start] = 0; ways[start] = 1;
+  const q = [start];
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h];
+    for (let d = 0; d < 4; d++) {
+      const j = slide(blocks, n, i, d);
+      if (j === i) continue;
+      if (dist[j] < 0) { dist[j] = dist[i] + 1; ways[j] = ways[i]; q.push(j); }
+      else if (dist[j] === dist[i] + 1) ways[j] += ways[i];
+    }
+  }
+  return { dist, ways };
+}
+
+// Random blocks; the ring goes on the farthest resting cell that only one shortest route reaches.
+function generate(n, par, seed) {
+  const rng = mulberry32(seed);
+  let best = null;
+  for (let tries = 0; tries < 600; tries++) {
+    const blocks = new Uint8Array(n * n);
+    const density = 0.1 + rng() * 0.08;
+    for (let i = 0; i < n * n; i++) if (rng() < density) blocks[i] = 1;
+    const free = []; for (let i = 0; i < n * n; i++) if (!blocks[i]) free.push(i);
+    const start = free[Math.floor(rng() * free.length)];
+    const { dist, ways } = bfs(blocks, n, start);
+    let goal = -1, gd = 0;
+    const order = free.slice().sort(() => rng() - 0.5);
+    for (const i of order) {
+      if (dist[i] < 0 || ways[i] !== 1) continue;
+      if (dist[i] > gd && dist[i] <= par[1]) { gd = dist[i]; goal = i; }
+    }
+    if (goal >= 0 && (!best || gd > best.par)) best = { n, blocks, start, goal, par: gd };
+    if (best && best.par >= par[0]) return best;
+  }
+  return best;
+}
+
+// ─────────────────────────────────────────────────
+//  DAILY (changes at local midnight)
+// ─────────────────────────────────────────────────
+const _now = new Date();
+const localDay = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+const DAY_N = localDay(_now) - Date.UTC(2026, 11, 4) / 86400000;   // #1 on 5 Dec 2026
+const KINDS = {
+  daily:  { n: 9,  par: [7, 9],   label: 'Daily' },
+  easy:   { n: 7,  par: [4, 5],   label: 'Practice · small' },
+  medium: { n: 9,  par: [6, 7],   label: 'Practice · medium' },
+  hard:   { n: 11, par: [9, 12],  label: 'Practice · large' },
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let stats = load('ricochet-stats', { played: 0, pars: 0, streak: 0, maxStreak: 0, lastDay: null });
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 262 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  push:  () => tone(520, 0.08, { type: 'sine', vol: 0.03, to: 340 }),
+  thud:  k => { tone(note(Math.min(k, 12)), 0.12, { type: 'triangle', vol: 0.07 }); tone(90, 0.06, { type: 'square', vol: 0.03 }); },
+  stuck: () => tone(130, 0.08, { type: 'square', vol: 0.03 }),
+  undo:  () => tone(300, 0.08, { type: 'sine', vol: 0.04, to: 220 }),
+  over:  () => tone(660, 0.12, { type: 'sine', vol: 0.035, to: 700 }),
+  win:   () => [0, 2, 4, 5, 7, 9].forEach((k, i) => tone(note(k + 5), 0.36, { type: 'sine', vol: 0.07, delay: i * 0.08 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+let state = 'menu';   // menu | playing | paused | won
+let B = null;
+let parts = [];
+
+function startBoard(kind) {
+  const K = KINDS[kind], daily = kind === 'daily';
+  const seed = daily ? (DAY_N * 2654435761 + 1301) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+  const puz = generate(K.n, K.par, seed);
+  B = {
+    ...puz, kind, daily,
+    at: puz.start, history: [], moves: 0, elapsed: 0, wonT: 0,
+    // Drawn position (in cells) chases `at`.
+    px: puz.start % puz.n, py: (puz.start / puz.n) | 0, from: null, bump: 0, bumpDir: 0, trail: [],
+  };
+  if (daily) {
+    const saved = load('ricochet-daily', null);
+    if (saved && saved.day === DAY_N && Array.isArray(saved.history)) {
+      B.history = saved.history; B.at = saved.at; B.moves = saved.moves; B.elapsed = saved.elapsed;
+      B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
+      B.alreadyDone = saved.done;
+    }
+  }
+  parts = [];
+  if (B.alreadyDone) { state = 'won'; B.wonT = 5; showWon(); return; }
+  state = 'playing';
+  document.body.classList.add('playing');
+  document.getElementById('new-btn').style.display = daily ? 'none' : '';
+  hideCard();
+}
+
+function saveDaily(done = false) {
+  if (!B || !B.daily) return;
+  if (!done && (state === 'won' || B.alreadyDone)) return;
+  save('ricochet-daily', { day: DAY_N, history: B.history, at: B.at, moves: B.moves, elapsed: B.elapsed, done });
+}
+
+const moving = () => B && (Math.abs(B.px - B.at % B.n) > 0.001 || Math.abs(B.py - ((B.at / B.n) | 0)) > 0.001);
+let queued = null;
+
+function move(d) {
+  if (state !== 'playing') return;
+  if (moving()) { queued = d; return; }
+  const j = slide(B.blocks, B.n, B.at, d);
+  if (j === B.at) { sfx.stuck(); B.bump = 0.5; B.bumpDir = d; return; }
+  B.history.push(B.at);
+  B.from = B.at; B.at = j; B.moves++; B.lastDir = d;
+  sfx.push();
+  saveDaily(false);
+}
+function undo() {
+  if (state !== 'playing' || !B.history.length) return;
+  B.at = B.history.pop();   // the slide you take back still counts
+  B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
+  queued = null;
+  sfx.undo(); saveDaily(false);
+}
+function restart() {
+  if (state !== 'playing' || !B.history.length) return;
+  B.at = B.start; B.history = [];   // moves and clock carry on
+  B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
+  queued = null;
+  sfx.undo(); saveDaily(false);
+}
+
+function arrived() {
+  const x = B.at % B.n, y = (B.at / B.n) | 0;
+  const { cs, x0, y0 } = layout();
+  const cx = x0 + x * cs + cs / 2, cy = y0 + y * cs + cs / 2;
+  for (let k = 0; k < 6; k++) {
+    const a = Math.atan2(-DIRS[B.lastDir][1], -DIRS[B.lastDir][0]) + (Math.random() - 0.5) * 1.6;
+    parts.push({ x: cx + DIRS[B.lastDir][0] * cs * 0.3, y: cy + DIRS[B.lastDir][1] * cs * 0.3, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90, life: 0.35, max: 0.35, c: 'rgba(249,250,251,0.6)' });
+  }
+  B.bump = 1; B.bumpDir = B.lastDir;
+  if (B.at === B.goal) win();
+  else sfx.thud(B.moves);
+}
+
+function win() {
+  state = 'won';
+  B.wonT = 0;
+  sfx.win();
+  const { cs, x0, y0 } = layout();
+  const cx = x0 + (B.goal % B.n) * cs + cs / 2, cy = y0 + ((B.goal / B.n) | 0) * cs + cs / 2;
+  for (let k = 0; k < 30; k++) {
+    const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 160;
+    parts.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.9, max: 0.9, c: k % 2 ? '#E8C25A' : '#E39AC0' });
+  }
+  if (B.daily) {
+    saveDaily(true);
+    stats.played++;
+    if (B.moves <= B.par) stats.pars++;
+    stats.streak = stats.lastDay === DAY_N - 1 ? stats.streak + 1 : 1;
+    stats.lastDay = DAY_N;
+    stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+    save('ricochet-stats', stats);
+  }
+  setTimeout(showWon, 1300);
+}
+
+// ─────────────────────────────────────────────────
+//  LAYOUT + DRAW
+// ─────────────────────────────────────────────────
+function layout() {
+  const n = B.n, top = 110, bottom = 86;
+  const cs = Math.floor(Math.min((W - 28) / n, (H - top - bottom) / n, 64));
+  return { cs, x0: Math.round((W - cs * n) / 2), y0: Math.round(top + (H - top - bottom - cs * n) / 2) };
+}
+
+const SPEED = 26;   // cells per second
+function update(dt) {
+  if (!B) return;
+  if (state === 'playing') B.elapsed += dt;
+  if (state === 'won') B.wonT += dt;
+  B.bump = Math.max(0, B.bump - dt * 6);
+  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  for (const t of B.trail) t.life -= dt;
+  B.trail = B.trail.filter(t => t.life > 0);
+  if (state !== 'playing' && state !== 'won') return;
+  const tx = B.at % B.n, ty = (B.at / B.n) | 0;
+  if (!moving()) return;
+  const dx = tx - B.px, dy = ty - B.py, dist = Math.hypot(dx, dy), stepLen = SPEED * dt;
+  B.trail.push({ x: B.px, y: B.py, life: 0.25 });
+  if (dist <= stepLen) {
+    B.px = tx; B.py = ty;
+    arrived();
+    if (queued !== null && state === 'playing') { const d = queued; queued = null; move(d); }
+  } else { B.px += dx / dist * stepLen; B.py += dy / dist * stepLen; }
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!B) return;
+  const { cs, x0, y0 } = layout(), n = B.n, t = performance.now() / 1000;
+
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  roundRect(x0 - 8, y0 - 8, cs * n + 16, cs * n + 16, 16); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.stroke();
+
+  const wave = state === 'won' ? B.wonT * 10 : -99;
+  const gx = B.goal % n, gy = (B.goal / n) | 0;
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n, y = (i / n) | 0, px = x0 + x * cs, py = y0 + y * cs;
+    if (B.blocks[i]) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      roundRect(px + 3, py + 5, cs - 6, cs - 6, Math.max(4, cs * 0.16)); ctx.fill();
+      ctx.fillStyle = '#3A3D60';
+      roundRect(px + 3, py + 2, cs - 6, cs - 6, Math.max(4, cs * 0.16)); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      roundRect(px + 3, py + 2, cs - 6, Math.max(3, cs * 0.14), Math.max(4, cs * 0.16)); ctx.fill();
+    } else {
+      const glow = Math.max(0, 1 - Math.abs(wave - Math.hypot(x - gx, y - gy)) / 1.5);
+      ctx.fillStyle = glow > 0 ? `rgba(227,154,192,${0.04 + 0.2 * glow})` : 'rgba(255,255,255,0.035)';
+      roundRect(px + 2, py + 2, cs - 4, cs - 4, Math.max(3, cs * 0.12)); ctx.fill();
+    }
+  }
+
+  // Start mark.
+  const sx = x0 + (B.start % n) * cs + cs / 2, sy = y0 + ((B.start / n) | 0) * cs + cs / 2;
+  ctx.strokeStyle = 'rgba(156,163,175,0.35)'; ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.arc(sx, sy, cs * 0.3, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Ring.
+  const rx = x0 + gx * cs + cs / 2, ry = y0 + gy * cs + cs / 2;
+  ctx.strokeStyle = '#E8C25A'; ctx.lineWidth = Math.max(2.5, cs * 0.07);
+  ctx.shadowColor = 'rgba(232,194,90,0.7)'; ctx.shadowBlur = cs * 0.25;
+  ctx.beginPath(); ctx.arc(rx, ry, cs * 0.32 + Math.sin(t * 3) * cs * 0.02, 0, Math.PI * 2); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(232,194,90,0.12)';
+  ctx.beginPath(); ctx.arc(rx, ry, cs * 0.32, 0, Math.PI * 2); ctx.fill();
+
+  // Trail.
+  for (const tr of B.trail) {
+    ctx.fillStyle = `rgba(227,154,192,${0.5 * tr.life / 0.25})`;
+    ctx.beginPath(); ctx.arc(x0 + tr.x * cs + cs / 2, y0 + tr.y * cs + cs / 2, cs * 0.22 * tr.life / 0.25 + 1, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Puck: squashes against whatever stopped it.
+  const cx = x0 + B.px * cs + cs / 2, cy = y0 + B.py * cs + cs / 2;
+  const sq = Math.sin(B.bump * Math.PI) * 0.22, horiz = B.bumpDir === 1 || B.bumpDir === 3;
+  const r = cs * 0.33;
+  ctx.save();
+  ctx.translate(cx + (horiz ? DIRS[B.bumpDir][0] * sq * r * 0.5 : 0), cy + (!horiz ? DIRS[B.bumpDir][1] * sq * r * 0.5 : 0));
+  ctx.scale(horiz ? 1 - sq : 1 + sq, horiz ? 1 + sq : 1 - sq);
+  ctx.shadowColor = 'rgba(227,154,192,0.8)'; ctx.shadowBlur = cs * 0.3;
+  ctx.fillStyle = '#E39AC0';
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#B85C8A';
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.32, r * 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  drawHUD(x0, y0, cs);
+}
+
+function drawHUD(x0, y0, cs) {
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 22px "Fraunces", Georgia, serif';
+  ctx.fillText(B.daily ? `Ricochet #${DAY_N}` : KINDS[B.kind].label, W / 2, 46);
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  ctx.fillStyle = B.moves > B.par ? '#E8806E' : 'rgba(156,163,175,0.9)';
+  const parTxt = B.moves > B.par ? `${B.moves - B.par} over par` : `par ${B.par}`;
+  ctx.fillText(`${B.moves} moves · ${parTxt} · ${fmtTime(B.elapsed)}`, W / 2, 68);
+  if (state === 'playing' && B.moves === 0) {
+    ctx.fillStyle = '#E8C25A';
+    ctx.fillText('Swipe, tap a side or use the arrows · stop on the ring', W / 2, 88);
+  }
+}
+
+function fmtTime(s) { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+function showMenu() {
+  state = 'menu';
+  document.body.classList.remove('playing');
+  if (!B || B.kind !== 'demo') {
+    B = { ...generate(7, [5, 5], 21), kind: 'demo', daily: false, moves: 0, elapsed: 0, wonT: 0, bump: 0, bumpDir: 0, trail: [], history: [] };
+    B.at = B.start; B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
+  }
+  const saved = load('ricochet-daily', null);
+  const doneToday = saved && saved.day === DAY_N && saved.done;
+  const inProgress = saved && saved.day === DAY_N && !saved.done && saved.moves > 0;
+  showCard(`
+    <h1>Rico<em>chet</em></h1>
+    <p class="sub">The puck slides until a block or the edge stops it. Stop it on the gold ring: sliding over it doesn't count. Par is the fewest moves it can take, and only one route does it in par. Every slide counts, even ones you undo.</p>
+    <div class="modes">
+      <button class="mode daily" data-k="daily"><span><b>Daily #${DAY_N}</b><small>Same board for everyone today · ${KINDS.daily.n}×${KINDS.daily.n}</small></span><span>${doneToday ? `done · ${saved.moves} moves` : inProgress ? 'continue' : 'play'}</span></button>
+      <button class="mode" data-k="easy"><span><b>Practice · small</b><small>${KINDS.easy.n}×${KINDS.easy.n}</small></span><span>→</span></button>
+      <button class="mode" data-k="medium"><span><b>Practice · medium</b><small>${KINDS.medium.n}×${KINDS.medium.n}</small></span><span>→</span></button>
+      <button class="mode" data-k="hard"><span><b>Practice · large</b><small>${KINDS.hard.n}×${KINDS.hard.n}</small></span><span>→</span></button>
+    </div>
+    ${stats.played ? `<div class="lines"><div><span>Dailies solved</span><span>${stats.played}</span></div><div><span>At or under par</span><span>${stats.pars}</span></div><div><span>Streak</span><span>${stats.streak} (best ${stats.maxStreak})</span></div></div>` : ''}
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startBoard(el.dataset.k); }));
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Move: swipe, tap beside the puck, arrows or WASD · Undo: U or Z · Restart: R · Pause: P · Mute: M</p>`);
+}
+
+function showWon() {
+  if (state !== 'won') return;
+  const atPar = B.moves <= B.par, over = B.moves - B.par;
+  const shareTxt = `Ricochet #${DAY_N}\n🥏 ${B.moves} moves (par ${B.par}${atPar ? ' ⭐' : `, +${over}`})\n⏱ ${fmtTime(B.elapsed)}`;
+  const buttons = B.daily
+    ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'Practice', ghost: true, run: () => startBoard('medium') }, { label: 'Menu', ghost: true, run: showMenu }]
+    : [{ label: 'New board', run: () => startBoard(B.kind) }, { label: 'Menu', ghost: true, run: showMenu }];
+  showCard(`
+    ${atPar ? '<div class="new">AT PAR</div>' : ''}
+    <h1>${B.daily ? `Daily #${DAY_N}` : 'On the ring'}</h1>
+    <div class="big">${B.moves}</div>
+    <p class="sub">moves · par ${B.par}${atPar ? '' : ` · ${over} over`}</p>
+    <div class="lines">
+      <div><span>Time</span><span>${fmtTime(B.elapsed)}</span></div>
+      ${B.daily ? `<div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next board</span><span id="countdown">${countdown()}</span></div>` : ''}
+    </div>
+  `, buttons);
+}
+function countdown() {
+  const d = new Date(); const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  const s = Math.floor((next - d) / 1000);
+  return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
+}
+function share(text) {
+  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
+  else navigator.clipboard?.writeText(text).then(done, () => {});
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused';
+  saveDaily(false);
+  showCard(`<h1>Paused</h1><p class="sub">${B.moves} moves · ${fmtTime(B.elapsed)}</p>`, [
+    { label: 'Resume', run: resume }, { label: 'Menu', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+let touch = null;
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'playing') return;
+  touch = { x: e.clientX, y: e.clientY, id: e.pointerId, used: false };
+});
+// A swipe moves as soon as it's long enough.
+canvas.addEventListener('pointermove', e => {
+  if (!touch || touch.used || touch.id !== e.pointerId) return;
+  const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+  if (Math.hypot(dx, dy) > 28) { touch.used = true; move(dirOf(dx, dy)); }
+});
+// A tap moves toward the side of the puck it lands on.
+canvas.addEventListener('pointerup', e => {
+  if (!touch || touch.id !== e.pointerId) return;
+  if (!touch.used) {
+    const { cs, x0, y0 } = layout();
+    const cx = x0 + (B.at % B.n) * cs + cs / 2, cy = y0 + ((B.at / B.n) | 0) * cs + cs / 2;
+    const dx = e.clientX - cx, dy = e.clientY - cy;
+    if (Math.hypot(dx, dy) > cs * 0.4) move(dirOf(dx, dy));
+  }
+  touch = null;
+});
+canvas.addEventListener('pointercancel', () => { touch = null; });
+const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+
+document.getElementById('undo-btn').addEventListener('click', e => { e.currentTarget.blur(); undo(); });
+document.getElementById('restart-btn').addEventListener('click', e => { e.currentTarget.blur(); restart(); });
+document.getElementById('new-btn').addEventListener('click', e => { e.currentTarget.blur(); if (B && !B.daily && state === 'playing') startBoard(B.kind); });
+document.getElementById('menu-btn').addEventListener('click', e => { e.currentTarget.blur(); saveDaily(false); showMenu(); });
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (state !== 'playing') return;
+  const d = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 }[e.code];
+  if (d !== undefined) { e.preventDefault(); if (!e.repeat) move(d); return; }
+  if (e.code === 'KeyU' || e.code === 'KeyZ' || e.code === 'Backspace') { e.preventDefault(); undo(); }
+  if (e.code === 'KeyR') restart();
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('pagehide', () => saveDaily(false));
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  update(dt);
+  draw();
+  const cd = document.getElementById('countdown');
+  if (cd && Math.floor(t) !== Math.floor(t - dt)) cd.textContent = countdown();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

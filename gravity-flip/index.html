@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Gravity Flip</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.55); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--orange); border-radius: 50%; filter: blur(80px); opacity: 0.22; pointer-events: none;
+    }
+    .card::after {
+      content: ''; position: absolute; width: 220px; height: 220px; bottom: -120px; left: -90px;
+      background: var(--cyan); border-radius: 50%; filter: blur(80px); opacity: 0.16; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--cyan); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 1.1rem; position: relative; z-index: 1; }
+    .lv {
+      font: inherit; color: var(--text); cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+      border-radius: 12px; padding: 0.55rem 0.2rem 0.45rem; display: grid; gap: 2px; justify-items: center;
+    }
+    .lv b { font-family: 'Fraunces', Georgia, serif; font-size: 1.2rem; }
+    .lv small { font-size: 0.66rem; color: var(--muted); min-height: 1em; }
+    .lv:hover:not(:disabled) { border-color: rgba(94,200,229,0.6); }
+    .lv:disabled { opacity: 0.35; cursor: default; }
+    .lv.next { border-color: rgba(200,87,46,0.7); background: rgba(200,87,46,0.1); }
+    .lv .star { color: #E8C25A; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; position: relative; z-index: 1; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--orange);
+      color: var(--text); font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); position: relative; z-index: 1; }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  WORLD (logic only: no drawing or DOM)
+// ─────────────────────────────────────────────────
+const T = 32, COLS = 20, ROWS = 12;
+const PW = 20, PH = 22;                 // player box
+const RUN = 200, GRAV = 1900, JUMP = 640, MAXF = 760;
+const COYOTE = 0.08, BUFFER = 0.12, CUT = 0.4;
+const DT = 1 / 120;
+// Spike directions: where the point faces.
+const UP = 0, DOWN = 1, RIGHT = 2, LEFT = 3;
+
+// Map key: # wall · ^ spike (points away from the wall it sits on) · P start · E exit · * gem
+const LEVELS = [
+  { name: 'Upside down', period: 7, map: [
+    '####################',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#.........#........#',
+    '#.........#........#',
+    '#.........#........#',
+    '#.........#........#',
+    '#.........#........#',
+    '#.........#........#',
+    '#P........#.......E#',
+    '####################'] },
+  { name: 'Spike floor', period: 6, map: [
+    '####################',
+    '#..................#',
+    '#........*.........#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#P...^^^^^^^^^....E#',
+    '####################'] },
+  { name: 'Take turns', period: 5, map: [
+    '####################',
+    '#.....^^^^^^.......#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#........*.........#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#P..........^^^^^.E#',
+    '####################'] },
+  { name: 'Under the shelf', period: 6, map: [
+    '####################',
+    '#..^^^^^^^^^^^^^^^.#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#....##########....#',
+    '#..................#',
+    '#.............*....#',
+    '#..................#',
+    '#..................#',
+    '#P...^^^^^^^^^^^..E#',
+    '####################'] },
+  { name: 'Hop it', period: 6, map: [
+    '####################',
+    '#......^^^...^^^...#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..........*.......#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#P...^^^^^^^^^^^..E#',
+    '####################'] },
+  { name: 'Zigzag', period: 5, map: [
+    '####################',
+    '#.........#........#',
+    '#.........#........#',
+    '#....#....#....#...#',
+    '#....#....#....#...#',
+    '#....#....#....#...#',
+    '#....#....#....#...#',
+    '#....#....#....#...#',
+    '#....#.........#...#',
+    '#....#.*.......#...#',
+    '#P...#.........#..E#',
+    '####################'] },
+  { name: 'Stepping stones', period: 5, map: [
+    '####################',
+    '#..^^^^..^^^^..^^^^#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#..........*.......#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#P^^^..^^^^..^^^^.E#',
+    '####################'] },
+  { name: 'Last lap', period: 4, map: [
+    '####################',
+    '#...^^^^#..........#',
+    '#.......#..........#',
+    '#.......#....*.....#',
+    '#.......#..........#',
+    '#.......#...####...#',
+    '#.......#..........#',
+    '#..................#',
+    '#..................#',
+    '#..................#',
+    '#P...^^^^^^^^^^^^.E#',
+    '####################'] },
+];
+
+function parseLevel(def) {
+  const solid = new Uint8Array(COLS * ROWS), spike = new Int8Array(COLS * ROWS).fill(-1);
+  const gems = [];
+  let start = null, exit = null;
+  const ch = (x, y) => (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? '#' : def.map[y][x];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const c = def.map[y][x], i = y * COLS + x;
+    if (c === '#') solid[i] = 1;
+    else if (c === 'P') start = { x: x * T + T / 2, y: (y + 1) * T - PH / 2 };
+    else if (c === 'E') exit = { x, y };
+    else if (c === '*') gems.push({ x: x * T + T / 2, y: y * T + T / 2 });
+    else if (c === '^') spike[i] = ch(x, y + 1) === '#' ? UP : ch(x, y - 1) === '#' ? DOWN : ch(x - 1, y) === '#' ? RIGHT : LEFT;
+  }
+  return { ...def, solid, spike, gems, start, exit };
+}
+
+const spikeLive = (dir, gs) => dir === UP ? gs === 1 : dir === DOWN ? gs === -1 : true;
+function spikeBox(x, y, dir) {
+  const X = x * T, Y = y * T;
+  switch (dir) {
+    case UP: return [X + 5, Y + T * 0.45, T - 10, T * 0.55];
+    case DOWN: return [X + 5, Y, T - 10, T * 0.55];
+    case RIGHT: return [X, Y + 5, T * 0.55, T - 10];
+    default: return [X + T * 0.45, Y + 5, T * 0.55, T - 10];
+  }
+}
+
+function newWorld(L) {
+  return { L, x: L.start.x, y: L.start.y, vx: 0, vy: 0, gs: 1, t: 0, ground: true, coyote: 0, buffer: 0,
+    dead: false, won: false, got: 0, ev: [] };
+}
+const gravAt = (L, t) => (Math.floor(t / L.period) % 2 === 0 ? 1 : -1);
+
+function solidAt(L, tx, ty) { return tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS || L.solid[ty * COLS + tx] === 1; }
+function boxHits(L, x, y) {
+  const x0 = Math.floor((x - PW / 2) / T), x1 = Math.floor((x + PW / 2 - 0.001) / T);
+  const y0 = Math.floor((y - PH / 2) / T), y1 = Math.floor((y + PH / 2 - 0.001) / T);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (solidAt(L, tx, ty)) return true;
+  return false;
+}
+
+// One fixed step. inp: { dir: -1|0|1, jump: pressed this step, hold: jump held }
+function step(w, inp) {
+  const L = w.L;
+  if (w.dead || w.won) return;
+  w.t += DT;
+  const gs = gravAt(L, w.t);
+  if (gs !== w.gs) { w.gs = gs; w.vy *= 0.25; w.ground = false; w.coyote = 0; w.ev.push('flip'); }
+
+  w.vx = inp.dir * RUN;
+  w.buffer = inp.jump ? BUFFER : Math.max(0, w.buffer - DT);
+  w.coyote = w.ground ? COYOTE : Math.max(0, w.coyote - DT);
+  if (w.buffer > 0 && w.coyote > 0) {
+    w.vy = -JUMP * w.gs; w.buffer = 0; w.coyote = 0; w.ground = false; w.ev.push('jump');
+  }
+  // Let go early for a shorter hop.
+  if (!inp.hold && -w.vy * w.gs > JUMP * CUT) w.vy = -JUMP * CUT * w.gs;
+  w.vy = Math.max(-MAXF, Math.min(MAXF, w.vy + GRAV * w.gs * DT));
+
+  // X, then Y, each pushed back out of walls.
+  const nx = w.x + w.vx * DT;
+  if (!boxHits(L, nx, w.y)) w.x = nx;
+  else if (w.vx > 0) w.x = Math.floor((nx + PW / 2) / T) * T - PW / 2 - 0.001;
+  else if (w.vx < 0) w.x = (Math.floor((nx - PW / 2) / T) + 1) * T + PW / 2 + 0.001;
+  const ny = w.y + w.vy * DT, wasGround = w.ground;
+  w.ground = false;
+  if (!boxHits(L, w.x, ny)) w.y = ny;
+  else {
+    if (w.vy > 0) w.y = Math.floor((ny + PH / 2) / T) * T - PH / 2 - 0.001;
+    else w.y = (Math.floor((ny - PH / 2) / T) + 1) * T + PH / 2 + 0.001;
+    if (Math.sign(w.vy) === w.gs) { w.ground = true; if (!wasGround) w.ev.push('land'); }
+    w.vy = 0;
+  }
+  if (!w.ground && boxHits(L, w.x, w.y + w.gs)) w.ground = true;
+
+  // Hazards, gems, exit.
+  const bx0 = w.x - PW / 2 + 2, by0 = w.y - PH / 2 + 2, bw = PW - 4, bh = PH - 4;
+  const tx0 = Math.floor(bx0 / T), tx1 = Math.floor((bx0 + bw) / T), ty0 = Math.floor(by0 / T), ty1 = Math.floor((by0 + bh) / T);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) continue;
+    const d = L.spike[ty * COLS + tx];
+    if (d < 0 || !spikeLive(d, w.gs)) continue;
+    const [sx, sy, sw, sh] = spikeBox(tx, ty, d);
+    if (bx0 < sx + sw && bx0 + bw > sx && by0 < sy + sh && by0 + bh > sy) { w.dead = true; w.ev.push('die'); return; }
+  }
+  L.gems.forEach((g, k) => {
+    if (w.got & (1 << k)) return;
+    if (Math.abs(g.x - w.x) < PW / 2 + 8 && Math.abs(g.y - w.y) < PH / 2 + 8) { w.got |= 1 << k; w.ev.push('gem'); }
+  });
+  const ex = L.exit.x * T + T / 2, ey = L.exit.y * T + T / 2;
+  if (Math.abs(ex - w.x) < PW / 2 + 8 && Math.abs(ey - w.y) < PH / 2 + 8) { w.won = true; w.ev.push('win'); }
+}
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let prog = load('gravity-flip', { unlocked: 1, best: {}, gems: {} });
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  jump: () => tone(330, 0.12, { type: 'square', vol: 0.03, to: 520 }),
+  land: () => tone(140, 0.06, { vol: 0.05, to: 90 }),
+  flip: gs => { tone(gs > 0 ? 700 : 260, 0.28, { type: 'sine', vol: 0.07, to: gs > 0 ? 260 : 700 }); tone(gs > 0 ? 1050 : 390, 0.2, { type: 'triangle', vol: 0.03, to: gs > 0 ? 390 : 1050, delay: 0.03 }); },
+  tick: k => tone(k === 1 ? 990 : 660, 0.06, { type: 'square', vol: 0.035 }),
+  die: () => { tone(220, 0.35, { type: 'sawtooth', vol: 0.05, to: 55 }); tone(110, 0.25, { type: 'square', vol: 0.03, to: 40, delay: 0.05 }); },
+  gem: () => { tone(880, 0.1, { type: 'sine', vol: 0.06 }); tone(1320, 0.16, { type: 'sine', vol: 0.05, delay: 0.07 }); },
+  win: () => [0, 4, 7, 12, 16].forEach((k, i) => tone(392 * Math.pow(2, k / 12), 0.3, { type: 'sine', vol: 0.07, delay: i * 0.08 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const DOWN_COL = '#C8572E', UP_COL = '#5EC8E5';
+let state = 'menu';    // menu | ready | playing | dying | cleared | paused
+let pausedFrom = null;
+let lv = 0, L = null, w = null;
+let acc = 0, deaths = 0, dieT = 0, flashT = 0, squash = 0, face = 1;
+let spikeExt = [1, 0];   // drawn extension of up- and down-pointing spikes
+let parts = [];
+let touchUI = matchMedia('(pointer: coarse)').matches;
+const input = { left: false, right: false, jump: false, queued: false };
+const keys = { left: false, right: false, jump: false };
+const pads = { left: false, right: false, jump: false };
+
+function loadLevel(i) {
+  lv = i; L = parseLevel(LEVELS[i]);
+  deaths = 0;
+  reset();
+}
+function reset() {
+  w = newWorld(L);
+  state = 'ready';
+  acc = 0; flashT = 0; parts = parts.filter(p => p.keep);
+  spikeExt = [1, 0];
+  input.queued = false;
+  hideCard();
+}
+const toFlip = () => L.period - (w.t % L.period);
+
+function burst(x, y, color, n, speed, life = 0.6) {
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.7);
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life, color, r: 1.5 + Math.random() * 2.5 });
+  }
+}
+
+function update(dt) {
+  input.left = keys.left || pads.left; input.right = keys.right || pads.right; input.jump = keys.jump || pads.jump;
+  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.vx *= 0.98; p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  flashT = Math.max(0, flashT - dt * 2.5);
+  squash = Math.max(0, squash - dt * 5);
+  if (!w) return;
+  const gs = w.gs;
+  spikeExt[0] += ((gs === 1 ? 1 : 0) - spikeExt[0]) * Math.min(1, dt * 16);
+  spikeExt[1] += ((gs === -1 ? 1 : 0) - spikeExt[1]) * Math.min(1, dt * 16);
+
+  if (state === 'ready' && (input.left || input.right || input.queued)) state = 'playing';
+  if (state === 'dying') { dieT -= dt; if (dieT <= 0) reset(); return; }
+  if (state !== 'playing') return;
+
+  acc += dt;
+  while (acc >= DT && state === 'playing') {
+    acc -= DT;
+    const before = toFlip();
+    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (dir) face = dir;
+    step(w, { dir, jump: input.queued, hold: input.jump });
+    input.queued = false;
+    const after = toFlip();
+    for (const k of [3, 2, 1]) if (before > k && after <= k) sfx.tick(k);
+    for (const e of w.ev) handle(e);
+    w.ev.length = 0;
+  }
+}
+
+function handle(e) {
+  const col = w.gs > 0 ? DOWN_COL : UP_COL;
+  if (e === 'flip') { sfx.flip(w.gs); flashT = 1; }
+  else if (e === 'jump') { sfx.jump(); burst(w.x, w.y + w.gs * PH / 2, 'rgba(249,250,251,0.6)', 6, 60, 0.3); }
+  else if (e === 'land') { sfx.land(); squash = 1; burst(w.x, w.y + w.gs * PH / 2, 'rgba(249,250,251,0.35)', 5, 50, 0.25); }
+  else if (e === 'gem') { sfx.gem(); burst(w.x, w.y, '#E8C25A', 14, 120); }
+  else if (e === 'die') {
+    sfx.die(); deaths++; state = 'dying'; dieT = 0.75;
+    burst(w.x, w.y, '#F9FAFB', 26, 220, 0.8); burst(w.x, w.y, col, 16, 160, 0.8);
+  } else if (e === 'win') cleared();
+}
+
+function cleared() {
+  state = 'cleared';
+  sfx.win();
+  burst(w.x, w.y, '#E8C25A', 30, 200, 1);
+  const allGems = L.gems.length > 0 && w.got === (1 << L.gems.length) - 1;
+  const key = String(lv);
+  const prev = prog.best[key];
+  const newBest = prev === undefined || w.t < prev;
+  if (newBest) prog.best[key] = w.t;
+  if (allGems) prog.gems[key] = true;
+  prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, lv + 2));
+  save('gravity-flip', prog);
+  setTimeout(() => showCleared(newBest && prev !== undefined, allGems), 700);
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function view() {
+  const top = 84, bottom = touchUI ? 150 : 28;
+  const s = Math.min((W - 16) / (COLS * T), (H - top - bottom) / (ROWS * T));
+  return { s, ox: (W - COLS * T * s) / 2, oy: top + (H - top - bottom - ROWS * T * s) / 2 };
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!w) return;
+  const V = view(), t = performance.now() / 1000;
+  ctx.setTransform(DPR * V.s, 0, 0, DPR * V.s, DPR * V.ox, DPR * V.oy);
+  const gcol = w.gs > 0 ? DOWN_COL : UP_COL;
+
+  // Room, with a wash of colour on the side gravity pulls to.
+  ctx.fillStyle = '#212139';
+  ctx.fillRect(0, 0, COLS * T, ROWS * T);
+  const gr = ctx.createLinearGradient(0, w.gs > 0 ? ROWS * T : 0, 0, w.gs > 0 ? 0 : ROWS * T);
+  gr.addColorStop(0, hexA(gcol, 0.16 + 0.25 * flashT)); gr.addColorStop(0.6, hexA(gcol, 0));
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, COLS * T, ROWS * T);
+  // Faint grid.
+  ctx.strokeStyle = 'rgba(255,255,255,0.025)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 1; x < COLS; x++) { ctx.moveTo(x * T, 0); ctx.lineTo(x * T, ROWS * T); }
+  for (let y = 1; y < ROWS; y++) { ctx.moveTo(0, y * T); ctx.lineTo(COLS * T, y * T); }
+  ctx.stroke();
+
+  // Exit.
+  const ex = L.exit.x * T + T / 2, ey = L.exit.y * T + T / 2;
+  ctx.fillStyle = 'rgba(232,194,90,0.14)';
+  ctx.beginPath(); ctx.arc(ex, ey, 15 + Math.sin(t * 3) * 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#E8C25A'; ctx.lineWidth = 2.5;
+  ctx.setLineDash([5, 4]); ctx.lineDashOffset = -t * 18;
+  ctx.beginPath(); ctx.arc(ex, ey, 11, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#E8C25A';
+  ctx.beginPath(); ctx.arc(ex, ey, 4 + Math.sin(t * 5) * 0.8, 0, Math.PI * 2); ctx.fill();
+
+  // Gems.
+  L.gems.forEach((g, k) => {
+    if (w.got & (1 << k)) return;
+    const bob = Math.sin(t * 3 + k) * 2;
+    ctx.save(); ctx.translate(g.x, g.y + bob); ctx.rotate(Math.PI / 4);
+    ctx.shadowColor = 'rgba(232,194,90,0.8)'; ctx.shadowBlur = 10;
+    ctx.fillStyle = '#E8C25A'; ctx.fillRect(-5, -5, 10, 10);
+    ctx.shadowBlur = 0; ctx.fillStyle = '#FFF1C2'; ctx.fillRect(-5, -5, 4, 4);
+    ctx.restore();
+  });
+
+  // Solid tiles, with a lit rim on faces that border open space.
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (!L.solid[y * COLS + x]) continue;
+    ctx.fillStyle = '#2E3150';
+    ctx.fillRect(x * T, y * T, T, T);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    if (!solidAt(L, x, y - 1)) ctx.fillRect(x * T, y * T, T, 2);
+    if (!solidAt(L, x, y + 1)) ctx.fillRect(x * T, y * T + T - 2, T, 2);
+    if (!solidAt(L, x - 1, y)) ctx.fillRect(x * T, y * T, 2, T);
+    if (!solidAt(L, x + 1, y)) ctx.fillRect(x * T + T - 2, y * T, 2, T);
+  }
+
+  // Spikes: up-pointing ones stand while gravity pulls down, and the reverse.
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const d = L.spike[y * COLS + x];
+    if (d < 0) continue;
+    const ext = d === UP ? spikeExt[0] : d === DOWN ? spikeExt[1] : 1;
+    drawSpikes(x, y, d, ext);
+  }
+
+  // Player and its countdown ring.
+  if (state !== 'dying') drawPlayer(t, gcol);
+
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Frame.
+  ctx.strokeStyle = hexA(gcol, 0.35 + 0.5 * flashT); ctx.lineWidth = 2;
+  ctx.strokeRect(0, 0, COLS * T, ROWS * T);
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawHUD(V, t);
+  if (touchUI && state !== 'menu') drawPads();
+}
+
+function drawSpikes(x, y, d, ext) {
+  const X = x * T, Y = y * T;
+  const live = ext > 0.5;
+  const hgt = T * (0.12 + 0.43 * ext);
+  ctx.fillStyle = live ? '#E05A4F' : '#4A4D6E';
+  ctx.save();
+  ctx.translate(X + T / 2, Y + T / 2);
+  ctx.rotate([0, Math.PI, Math.PI / 2, -Math.PI / 2][d]);
+  // Drawn pointing up from the tile's bottom edge.
+  ctx.beginPath();
+  for (let k = 0; k < 3; k++) {
+    const bx = -T / 2 + 3 + k * (T - 6) / 3, bw = (T - 6) / 3;
+    ctx.moveTo(bx, T / 2); ctx.lineTo(bx + bw / 2, T / 2 - hgt); ctx.lineTo(bx + bw, T / 2);
+  }
+  ctx.fill();
+  if (live) {
+    ctx.fillStyle = 'rgba(255,220,210,0.55)';
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const bx = -T / 2 + 3 + k * (T - 6) / 3, bw = (T - 6) / 3;
+      ctx.moveTo(bx + bw / 2, T / 2 - hgt); ctx.lineTo(bx + bw * 0.62, T / 2 - hgt * 0.55); ctx.lineTo(bx + bw / 2, T / 2 - hgt * 0.5);
+    }
+    ctx.fill();
+  }
+  ctx.fillStyle = live ? '#8C3A33' : '#3A3D5C';
+  ctx.fillRect(-T / 2 + 2, T / 2 - 3, T - 4, 3);
+  ctx.restore();
+}
+
+function drawPlayer(t, gcol) {
+  const left = state === 'playing' || state === 'cleared' ? toFlip() : L.period;
+  const frac = left / L.period;
+  const warn = left < 1.5 && state === 'playing';
+  const nextCol = w.gs > 0 ? UP_COL : DOWN_COL;
+  // Ring.
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.arc(w.x, w.y, 21, 0, Math.PI * 2); ctx.stroke();
+  const blink = warn ? (Math.sin(t * 22) > 0 ? 1 : 0.45) : 1;
+  ctx.strokeStyle = hexA(warn ? nextCol : gcol, 0.95 * blink);
+  ctx.beginPath(); ctx.arc(w.x, w.y, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
+  if (warn) {
+    ctx.fillStyle = nextCol;
+    ctx.font = '700 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(String(Math.ceil(left)), w.x, w.y - w.gs * 32 + 4);
+  }
+  // Body: squashes on landing, face on the side away from gravity.
+  const sq = squash * 0.22;
+  const bw = PW * (1 + sq), bh = PH * (1 - sq);
+  ctx.save();
+  ctx.translate(w.x, w.y + w.gs * (PH - bh) / 2);
+  ctx.shadowColor = hexA(gcol, 0.8); ctx.shadowBlur = 12;
+  ctx.fillStyle = '#F4F1EA';
+  roundRect(-bw / 2, -bh / 2, bw, bh, 6); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = gcol;
+  ctx.fillRect(-bw / 2 + 3, w.gs > 0 ? bh / 2 - 5 : -bh / 2 + 2, bw - 6, 3);
+  ctx.fillStyle = '#1E2033';
+  const ey = -w.gs * 3;
+  ctx.beginPath(); ctx.arc(face * 3 - 3, ey, 2.1, 0, Math.PI * 2); ctx.arc(face * 3 + 4, ey, 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawHUD(V, t) {
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 22px "Fraunces", Georgia, serif';
+  ctx.fillText(`${lv + 1} · ${LEVELS[lv].name}`, W / 2, 44);
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.9)';
+  const gemTxt = L.gems.length ? ` · gem ${w.got ? '✓' : '·'}` : '';
+  ctx.fillText(`${fmtTime(w.t)} · ${deaths} ${deaths === 1 ? 'fall' : 'falls'} · flips every ${L.period}s${gemTxt}`, W / 2, 64);
+
+  // Big countdown at the top right of the room.
+  const left = state === 'playing' ? toFlip() : L.period;
+  const cx = V.ox + COLS * T * V.s - 22, cy = Math.max(36, V.oy - 30), r = 16;
+  const gcol = w.gs > 0 ? DOWN_COL : UP_COL;
+  if (W > 520) {
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = left < 1.5 && state === 'playing' ? (w.gs > 0 ? UP_COL : DOWN_COL) : gcol;
+    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left / L.period); ctx.stroke();
+    ctx.fillStyle = '#F9FAFB'; ctx.font = '700 12px "Space Grotesk", sans-serif';
+    ctx.fillText(left.toFixed(1), cx, cy + 4);
+    ctx.fillStyle = gcol; ctx.font = '700 14px "Space Grotesk", sans-serif';
+    ctx.fillText(w.gs > 0 ? '↓' : '↑', cx - r - 14, cy + 5);
+  }
+
+  if (state === 'ready') {
+    ctx.font = '600 12px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#E8C25A';
+    const y = V.oy + ROWS * T * V.s + 20;
+    const msg = lv === 0 && deaths === 0
+      ? (touchUI ? 'Move to start · gravity flips when your ring runs out' : '← → move · ↑ or Space jump · gravity flips when your ring runs out')
+      : 'Move to start the clock';
+    ctx.fillText(msg, W / 2, y);
+  }
+}
+
+// On-screen pads for touch.
+function padLayout() {
+  const y = H - Math.max(18, 0) - 70, r = Math.min(38, W * 0.1);
+  return { left: { x: 24 + r, y, r }, right: { x: 24 + r * 3 + 16, y, r }, jump: { x: W - 24 - r * 1.15, y, r: r * 1.15 } };
+}
+function drawPads() {
+  const P = padLayout();
+  for (const k of ['left', 'right', 'jump']) {
+    const p = P[k], on = pads[k];
+    ctx.fillStyle = on ? 'rgba(249,250,251,0.16)' : 'rgba(255,255,255,0.05)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(249,250,251,0.75)'; ctx.textAlign = 'center';
+    ctx.font = `700 ${Math.round(p.r * 0.6)}px "Space Grotesk", sans-serif`;
+    ctx.fillText(k === 'left' ? '←' : k === 'right' ? '→' : (w && w.gs < 0 ? '↓' : '↑'), p.x, p.y + p.r * 0.22);
+  }
+}
+
+function fmtTime(s) { return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`; }
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function hexA(hex, a) { const p = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return `rgba(${p.join(',')},${a})`; }
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = [], hint = '') {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '') +
+    (hint ? `<p class="hint">${hint}</p>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+const firstOpen = () => { for (let i = 0; i < LEVELS.length; i++) if (prog.best[i] === undefined) return Math.min(i, prog.unlocked - 1); return 0; };
+
+function showMenu() {
+  state = 'menu';
+  if (!w) { L = parseLevel(LEVELS[0]); w = newWorld(L); lv = 0; }
+  const nxt = firstOpen();
+  const stars = Object.keys(prog.gems).length, gemLevels = LEVELS.filter(d => d.map.some(r => r.includes('*'))).length;
+  showCard(`
+    <h1>Gravity <em>Flip</em></h1>
+    <p class="sub">Reach the gold ring. Gravity turns over every few seconds: your ring counts down to it. Spikes stand up on the side you're falling toward.</p>
+    <div class="levels">${LEVELS.map((d, i) => {
+      const locked = i >= prog.unlocked, best = prog.best[i];
+      return `<button class="lv ${i === nxt ? 'next' : ''}" data-i="${i}" ${locked ? 'disabled' : ''}><b>${i + 1}</b><small>${best !== undefined ? `${best.toFixed(1)}s${prog.gems[i] ? ' <span class="star">★</span>' : ''}` : locked ? '🔒' : d.period + 's'}</small></button>`;
+    }).join('')}</div>
+    ${stars ? `<div class="lines"><div><span>Gems</span><span>${stars} / ${gemLevels}</span></div></div>` : ''}
+  `, [{ label: prog.best[0] === undefined ? 'Play' : `Play ${nxt + 1}`, run: () => loadLevel(nxt) }],
+  touchUI ? 'Hold ← → to move, tap the big button to jump · Restart: R' : 'Move: ← → or A D · Jump: ↑ W or Space (hold for higher) · Restart: R · Pause: P · Mute: M');
+  card.querySelectorAll('.lv').forEach(el => el.addEventListener('click', () => { ensureAudio(); loadLevel(+el.dataset.i); }));
+}
+
+function showCleared(newBest, allGems) {
+  if (state !== 'cleared') return;
+  const last = lv === LEVELS.length - 1;
+  const btns = last
+    ? [{ label: 'Levels', run: showMenu }, { label: 'Again', ghost: true, run: () => loadLevel(lv) }]
+    : [{ label: 'Next level', run: () => loadLevel(lv + 1) }, { label: 'Again', ghost: true, run: () => loadLevel(lv) }, { label: 'Levels', ghost: true, run: showMenu }];
+  showCard(`
+    ${newBest ? '<div class="new">NEW BEST</div>' : ''}
+    <h1>${last ? 'All <em>clear</em>' : `Level ${lv + 1}`}</h1>
+    <div class="big">${w.t.toFixed(2)}s</div>
+    <p class="sub">${last ? 'Every room beaten. Go back for faster times and missing gems.' : LEVELS[lv].name}</p>
+    <div class="lines">
+      <div><span>Falls</span><span>${deaths}</span></div>
+      ${L.gems.length ? `<div><span>Gem</span><span>${allGems ? '★ got it' : 'missed'}</span></div>` : ''}
+      <div><span>Best</span><span>${prog.best[lv].toFixed(2)}s</span></div>
+    </div>
+  `, btns, 'Space for the next one');
+}
+
+function pause() {
+  if (state !== 'playing' && state !== 'ready' && state !== 'dying') return;
+  pausedFrom = state === 'dying' ? 'ready' : state;
+  if (state === 'dying') reset();
+  state = 'paused';
+  keys.left = keys.right = keys.jump = false;
+  pads.left = pads.right = pads.jump = false;
+  showCard(`<h1>Paused</h1><p class="sub">${lv + 1} · ${LEVELS[lv].name}</p>`, [
+    { label: 'Resume', run: resume },
+    { label: 'Restart', ghost: true, run: () => reset() },
+    { label: 'Levels', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = pausedFrom; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+const KEYS = {
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'jump', KeyK: 'jump',
+};
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  const k = KEYS[e.code];
+  if (state === 'cleared' && (e.code === 'Space' || e.code === 'Enter')) {
+    e.preventDefault();
+    if (overlay.classList.contains('hidden')) return;
+    if (lv < LEVELS.length - 1) loadLevel(lv + 1); else showMenu();
+    return;
+  }
+  if (state === 'menu' && e.code === 'Enter') { loadLevel(firstOpen()); return; }
+  if (k) {
+    e.preventDefault();
+    if (state === 'paused') return;
+    if (k === 'jump' && !e.repeat && (state === 'playing' || state === 'ready')) input.queued = true;
+    keys[k] = true;
+    return;
+  }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); }
+  if (e.code === 'KeyR' && (state === 'playing' || state === 'ready' || state === 'dying' || state === 'paused')) reset();
+  if (e.code === 'KeyM') muted = !muted;
+});
+window.addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) keys[k] = false; });
+
+const held = new Map();   // pointerId → pad
+function padAt(x, y) {
+  const P = padLayout();
+  let best = null, bd = Infinity;
+  for (const k of ['left', 'right', 'jump']) {
+    const d = Math.hypot(x - P[k].x, y - P[k].y);
+    if (d < P[k].r * 1.5 && d < bd) { bd = d; best = k; }
+  }
+  // Anywhere else on the right half jumps; the left half steers by side.
+  if (!best && y > H * 0.45) best = x > W / 2 ? 'jump' : (x < P.left.x + (P.right.x - P.left.x) / 2 ? 'left' : 'right');
+  return best;
+}
+function syncPads() {
+  const was = pads.jump;
+  pads.left = pads.right = pads.jump = false;
+  for (const k of held.values()) if (k) pads[k] = true;
+  if (pads.jump && !was && (state === 'playing' || state === 'ready')) input.queued = true;
+}
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (e.pointerType === 'touch' && !touchUI) touchUI = true;
+  if (!touchUI || state === 'menu' || state === 'paused') return;
+  held.set(e.pointerId, padAt(e.clientX, e.clientY));
+  syncPads();
+});
+canvas.addEventListener('pointermove', e => {
+  if (!held.has(e.pointerId)) return;
+  const k = held.get(e.pointerId);
+  if (k === 'left' || k === 'right') { const n = padAt(e.clientX, e.clientY); if (n === 'left' || n === 'right') held.set(e.pointerId, n); syncPads(); }
+});
+const lift = e => { if (held.delete(e.pointerId)) syncPads(); };
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', lift);
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

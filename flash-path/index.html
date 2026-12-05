@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Flash Path</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.55); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(360px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--indigo); border-radius: 50%; filter: blur(80px); opacity: 0.3; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--cyan); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .sub b { color: var(--cyan); font-weight: 600; }
+    .sub i { color: #E8806E; font-style: normal; font-weight: 600; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3.4rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; position: relative; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--indigo);
+      color: var(--text); font: inherit; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  ROUNDS
+//  A route lights up cell by cell, holds, then goes dark. Trace it from the
+//  start dot to the end ring before the bar runs out. Later rounds add turns,
+//  red decoy branches to ignore, and bigger grids.
+// ─────────────────────────────────────────────────
+const LIVES = 3;
+function roundCfg(r) {
+  const n = r <= 2 ? 4 : r <= 5 ? 5 : r <= 9 ? 6 : 7;
+  const len = Math.min(4 + r, Math.floor(n * n * 0.55));
+  return {
+    n, len,
+    turns: Math.min(1 + Math.floor(r / 2), len - 2),
+    decoys: r < 4 ? 0 : Math.min(3, 1 + Math.floor((r - 4) / 3)),
+    show: r < 8 ? 2.0 : r < 12 ? 1.75 : 1.5,      // seconds the route is on screen
+    limit: 2.5 + 0.5 * len,                         // seconds to trace it
+  };
+}
+
+const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const adj = (a, b, n) => { const ax = a % n, ay = (a / n) | 0, bx = b % n, by = (b / n) | 0; return Math.abs(ax - bx) + Math.abs(ay - by) === 1; };
+function neighbours(i, n) {
+  const x = i % n, y = (i / n) | 0, out = [];
+  for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < n && ny < n) out.push(ny * n + nx); }
+  return out;
+}
+
+// A self-avoiding walk that never runs alongside itself, so every route reads cleanly.
+function makeRoute(c) {
+  const { n, len } = c;
+  for (let tries = 0; tries < 2000; tries++) {
+    const path = [Math.floor(Math.random() * n * n)], on = new Set(path);
+    let dir = Math.floor(Math.random() * 4), turns = 0;
+    while (path.length < len) {
+      const cur = path[path.length - 1];
+      const opts = [];
+      for (let d = 0; d < 4; d++) {
+        const x = cur % n + DIRS[d][0], y = ((cur / n) | 0) + DIRS[d][1], j = y * n + x;
+        if (x < 0 || y < 0 || x >= n || y >= n || on.has(j)) continue;
+        if (neighbours(j, n).some(k => k !== cur && on.has(k))) continue;
+        opts.push(d);
+      }
+      if (!opts.length) break;
+      // Go straight about half the time, so turns stay countable.
+      const d = opts.includes(dir) && Math.random() < 0.45 ? dir : opts[Math.floor(Math.random() * opts.length)];
+      if (d !== dir && path.length > 1) turns++;
+      dir = d;
+      const x = cur % n + DIRS[d][0], y = ((cur / n) | 0) + DIRS[d][1];
+      path.push(y * n + x); on.add(y * n + x);
+    }
+    if (path.length === len && turns >= c.turns) return path;
+  }
+  return null;
+}
+
+// Short red branches off the route. They never touch the route anywhere else.
+function makeDecoys(path, c) {
+  const { n } = c, on = new Set(path), taken = new Set(), out = [];
+  for (let k = 0; k < c.decoys; k++) {
+    for (let tries = 0; tries < 60; tries++) {
+      const at = 1 + Math.floor(Math.random() * (path.length - 2));
+      const from = path[at];
+      const want = 2 + Math.floor(Math.random() * 2);
+      const br = [];
+      let cur = from;
+      for (let s = 0; s < want; s++) {
+        const opts = neighbours(cur, n).filter(j => !on.has(j) && !taken.has(j) && !br.includes(j) &&
+          neighbours(j, n).every(q => q === cur || (!on.has(q) || q === from && s === 0) && !taken.has(q)));
+        if (!opts.length) break;
+        cur = opts[Math.floor(Math.random() * opts.length)];
+        br.push(cur);
+      }
+      if (br.length >= 2) { out.push({ from, cells: br, at }); br.forEach(j => taken.add(j)); break; }
+    }
+  }
+  return out;
+}
+
+// ─────────────────────────────────────────────────
+//  STORAGE + AUDIO
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let best = load('flash-path-best', { score: 0, round: 0 });
+
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 330 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  show:  k => tone(note(k), 0.12, { type: 'sine', vol: 0.045 }),
+  step:  k => tone(note(k), 0.1, { type: 'triangle', vol: 0.06 }),
+  wrong: () => { tone(180, 0.3, { type: 'sawtooth', vol: 0.05, to: 90 }); },
+  hide:  () => tone(520, 0.12, { type: 'sine', vol: 0.03, to: 260 }),
+  ok:    () => [0, 2, 4, 7].forEach((k, i) => tone(note(k + 5), 0.22, { type: 'sine', vol: 0.06, delay: i * 0.06 })),
+  over:  () => [4, 2, 0].forEach((k, i) => tone(note(k), 0.3, { type: 'triangle', vol: 0.06, delay: i * 0.12 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+let state = 'menu';    // menu | play | paused | over
+let G = null;
+// Phases within play: show → trace → (ok | fail) → next show
+function newGame(demo = false) {
+  G = { round: 1, lives: LIVES, score: 0, demo, popups: [] };
+  newRound();
+}
+function newRound() {
+  const c = roundCfg(G.round);
+  let path = makeRoute(c);
+  for (let k = 1; !path; k++) path = makeRoute({ ...c, turns: c.turns - k, len: Math.max(4, c.len - k) });
+  G.cfg = c; G.path = path; G.decoys = makeDecoys(path, c);
+  beginShow();
+}
+function beginShow() {
+  G.phase = 'show'; G.t = 0; G.shown = 0;
+  G.traced = [G.path[0]]; G.wrong = -1; G.left = G.cfg.limit;
+}
+const DRAW_IN = () => Math.min(0.9, G.cfg.show * 0.5);   // time to draw the route on
+
+function update(dt) {
+  if (!G) return;
+  for (const p of G.popups) p.t += dt;
+  G.popups = G.popups.filter(p => p.t < 1);
+  if (state !== 'play' && !(state === 'menu' && G.demo)) return;
+  G.t += dt;
+  const c = G.cfg;
+  if (G.phase === 'show') {
+    const k = Math.min(G.path.length, Math.floor(G.t / DRAW_IN() * G.path.length) + 1);
+    while (G.shown < k) { if (!G.demo) sfx.show(G.shown); G.shown++; }
+    if (G.t >= c.show) { G.phase = 'hide'; G.t = 0; if (!G.demo) sfx.hide(); }
+  } else if (G.phase === 'hide') {
+    if (G.t >= 0.25) { G.phase = 'trace'; G.t = 0; }
+  } else if (G.phase === 'trace') {
+    if (G.demo) {
+      // The menu backdrop traces itself.
+      const k = Math.floor(G.t / 0.22) + 1;
+      while (G.traced.length < Math.min(k + 1, G.path.length)) G.traced.push(G.path[G.traced.length]);
+      if (G.traced.length === G.path.length) { G.phase = 'ok'; G.t = 0; }
+      return;
+    }
+    G.left = Math.max(0, c.limit - G.t);
+    if (G.left <= 0) fail(-1);
+  } else if (G.phase === 'ok') {
+    if (G.t >= 0.8) {
+      if (G.demo) { G.round = 1 + (G.round % 9); newRound(); return; }
+      G.round++; newRound();
+    }
+  } else if (G.phase === 'fail') {
+    if (G.t >= 1.5) {
+      if (G.lives <= 0) gameOver();
+      else beginShow();     // same route again
+    }
+  }
+}
+
+function stepTo(cell) {
+  if (state !== 'play' || G.phase !== 'trace') return;
+  const last = G.traced[G.traced.length - 1];
+  if (cell === last) return;
+  if (G.traced.length > 1 && cell === G.traced[G.traced.length - 2]) return;   // slid back: ignore
+  if (!adj(cell, last, G.cfg.n)) return;
+  const want = G.path[G.traced.length];
+  if (cell !== want) { fail(cell); return; }
+  G.traced.push(cell);
+  sfx.step(G.traced.length - 1);
+  if (G.traced.length === G.path.length) succeed();
+}
+
+function succeed() {
+  const bonus = Math.ceil(G.left * 4), pts = G.path.length * 10 + bonus;
+  G.score += pts;
+  G.phase = 'ok'; G.t = 0;
+  G.popups.push({ text: `+${pts}`, sub: bonus ? `${G.path.length * 10} route + ${bonus} speed` : '', t: 0 });
+  sfx.ok();
+}
+function fail(cell) {
+  G.wrong = cell; G.lives--;
+  G.phase = 'fail'; G.t = 0;
+  drag = null;
+  sfx.wrong();
+}
+function gameOver() {
+  state = 'over';
+  const cleared = G.round - 1;
+  const newBest = G.score > best.score;
+  if (newBest) best.score = G.score;
+  best.round = Math.max(best.round, cleared);
+  save('flash-path-best', best);
+  sfx.over();
+  showCard(`
+    ${newBest ? '<div class="new">NEW BEST</div>' : ''}
+    <div class="big">${G.score}</div>
+    <p class="sub">points</p>
+    <div class="lines">
+      <div><span>Routes traced</span><span>${cleared}</span></div>
+      <div><span>Best score</span><span>${best.score}</span></div>
+      <div><span>Furthest round</span><span>${best.round}</span></div>
+    </div>
+  `, [{ label: 'Again', run: start }, { label: 'Menu', ghost: true, run: showMenu }], 'Space to go again');
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function layout() {
+  const n = G.cfg.n, top = 112, bottom = 70;
+  const cs = Math.floor(Math.min((W - 32) / n, (H - top - bottom) / n, 86));
+  return { cs, x0: Math.round((W - cs * n) / 2), y0: Math.round(top + (H - top - bottom - cs * n) / 2) };
+}
+const centre = (L, i) => [L.x0 + (i % G.cfg.n) * L.cs + L.cs / 2, L.y0 + ((i / G.cfg.n) | 0) * L.cs + L.cs / 2];
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!G) return;
+  const L = layout(), { cs, x0, y0 } = L, n = G.cfg.n, t = performance.now() / 1000;
+
+  // Cells.
+  const lit = new Set();
+  if (G.phase === 'show') for (let k = 0; k < G.shown; k++) lit.add(G.path[k]);
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n, y = (i / n) | 0;
+    ctx.fillStyle = lit.has(i) ? 'rgba(94,200,229,0.14)' : 'rgba(255,255,255,0.045)';
+    roundRect(x0 + x * cs + 3, y0 + y * cs + 3, cs - 6, cs - 6, Math.max(6, cs * 0.16)); ctx.fill();
+  }
+
+  const showFade = G.phase === 'hide' ? 1 - G.t / 0.25 : 1;
+  if (G.phase === 'show' || G.phase === 'hide') {
+    // Decoys appear once the route has drawn past their branch point.
+    for (const d of G.decoys) {
+      if (G.shown <= d.at && G.phase === 'show') continue;
+      strokeCells(L, [d.from, ...d.cells], '#E05A4F', cs * 0.2, showFade * 0.95, true);
+      const [ex, ey] = centre(L, d.cells[d.cells.length - 1]);
+      ctx.globalAlpha = showFade;
+      ctx.strokeStyle = '#E05A4F'; ctx.lineWidth = 3;
+      const r = cs * 0.13;
+      ctx.beginPath(); ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r); ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    const k = G.phase === 'hide' ? G.path.length : G.shown;
+    strokeCells(L, G.path.slice(0, k), '#5EC8E5', cs * 0.26, showFade, false, true);
+  }
+
+  // The player's trace (and, after a slip, the route it should have been).
+  if (G.phase === 'fail') {
+    const a = Math.min(1, G.t * 3);
+    strokeCells(L, G.path, '#5EC8E5', cs * 0.2, 0.35 * a);
+  }
+  if (G.phase === 'trace' || G.phase === 'ok' || G.phase === 'fail') {
+    const col = G.phase === 'ok' ? mix('#7BC47F', '#F9FAFB', Math.max(0, 1 - G.t * 2)) : '#7BC47F';
+    strokeCells(L, G.traced, col, cs * 0.26, 1, false, G.phase === 'trace');
+  }
+  if (G.phase === 'fail' && G.wrong >= 0) {
+    const [wx, wy] = centre(L, G.wrong);
+    const shake = Math.sin(G.t * 50) * 4 * Math.max(0, 1 - G.t * 2);
+    ctx.fillStyle = 'rgba(224,90,79,0.3)';
+    roundRect(wx - cs / 2 + 3 + shake, wy - cs / 2 + 3, cs - 6, cs - 6, Math.max(6, cs * 0.16)); ctx.fill();
+    ctx.strokeStyle = '#E05A4F'; ctx.lineWidth = 3;
+    const r = cs * 0.16;
+    ctx.beginPath(); ctx.moveTo(wx - r + shake, wy - r); ctx.lineTo(wx + r + shake, wy + r); ctx.moveTo(wx + r + shake, wy - r); ctx.lineTo(wx - r + shake, wy + r); ctx.stroke();
+  }
+
+  // Start dot and end ring stay up the whole round.
+  const [sx, sy] = centre(L, G.path[0]), [ex, ey] = centre(L, G.path[G.path.length - 1]);
+  ctx.fillStyle = '#6366F1';
+  ctx.beginPath(); ctx.arc(sx, sy, cs * 0.24, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#F9FAFB';
+  ctx.beginPath(); ctx.arc(sx, sy, cs * 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#E8C25A'; ctx.lineWidth = Math.max(2.5, cs * 0.06);
+  ctx.beginPath(); ctx.arc(ex, ey, cs * 0.26 + Math.sin(t * 4) * cs * 0.02, 0, Math.PI * 2); ctx.stroke();
+
+  drawHUD(L, t);
+}
+
+// A thick rounded line through cell centres, with a bright head.
+function strokeCells(L, cells, color, width, alpha, dashed = false, head = false) {
+  if (!cells.length) return;
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (dashed) ctx.setLineDash([width * 0.9, width * 0.9]);
+  ctx.beginPath();
+  cells.forEach((c, k) => { const [x, y] = centre(L, c); if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  if (cells.length === 1) { const [x, y] = centre(L, cells[0]); ctx.lineTo(x + 0.01, y); }
+  ctx.shadowColor = color; ctx.shadowBlur = dashed ? 0 : width * 0.6;
+  ctx.stroke();
+  ctx.shadowBlur = 0; ctx.setLineDash([]);
+  if (head) {
+    const [hx, hy] = centre(L, cells[cells.length - 1]);
+    ctx.fillStyle = '#F9FAFB';
+    ctx.beginPath(); ctx.arc(hx, hy, width * 0.32, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawHUD(L, t) {
+  const { cs, x0, y0 } = L, n = G.cfg.n;
+  ctx.textAlign = 'center';
+  if (state === 'menu') return;
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 30px "Fraunces", Georgia, serif';
+  ctx.fillText(String(G.score), W / 2, 50);
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.9)';
+  ctx.fillText(`ROUND ${G.round} · ${n}×${n}${G.decoys.length ? ` · ${G.decoys.length} decoy${G.decoys.length > 1 ? 's' : ''}` : ''}${best.score ? ` · BEST ${Math.max(best.score, G.score)}` : ''}`, W / 2, 70);
+  // Lives.
+  for (let k = 0; k < LIVES; k++) {
+    const hx = W / 2 + (k - 1) * 20, hy = 88;
+    ctx.fillStyle = k < G.lives ? '#E05A4F' : 'rgba(255,255,255,0.12)';
+    heart(hx, hy, 7);
+  }
+
+  const by = y0 + cs * n + 22;
+  if (G.phase === 'show' || G.phase === 'hide') {
+    ctx.font = '600 13px "Space Grotesk", sans-serif'; ctx.fillStyle = '#5EC8E5';
+    ctx.fillText(G.decoys.length ? 'Watch the blue route · ignore the red' : 'Watch the route', W / 2, by + 4);
+  } else if (G.phase === 'trace') {
+    // Time bar.
+    const bw = Math.min(cs * n, 320), frac = G.left / G.cfg.limit;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    roundRect(W / 2 - bw / 2, by - 4, bw, 8, 4); ctx.fill();
+    ctx.fillStyle = frac < 0.3 ? (Math.sin(t * 20) > 0 ? '#E05A4F' : '#C8572E') : '#7BC47F';
+    roundRect(W / 2 - bw / 2, by - 4, bw * frac, 8, 4); ctx.fill();
+    if (G.traced.length === 1) {
+      ctx.font = '600 13px "Space Grotesk", sans-serif'; ctx.fillStyle = '#E8C25A';
+      ctx.fillText('Now trace it: drag from the dot, or use the arrow keys', W / 2, by + 24);
+    }
+  } else if (G.phase === 'fail') {
+    ctx.font = '600 13px "Space Grotesk", sans-serif'; ctx.fillStyle = '#E05A4F';
+    ctx.fillText(G.wrong < 0 ? 'Out of time' : 'Wrong turn', W / 2, by + 4);
+    if (G.lives > 0) { ctx.fillStyle = 'rgba(156,163,175,0.9)'; ctx.fillText('Same route again', W / 2, by + 22); }
+  }
+  for (const p of G.popups) {
+    const a = 1 - p.t;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#7BC47F'; ctx.font = '700 22px "Space Grotesk", sans-serif';
+    ctx.fillText(p.text, W / 2, y0 + cs * n / 2 - p.t * 30);
+    if (p.sub) { ctx.fillStyle = '#F9FAFB'; ctx.font = '500 12px "Space Grotesk", sans-serif'; ctx.fillText(p.sub, W / 2, y0 + cs * n / 2 + 18 - p.t * 30); }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function heart(x, y, r) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + r * 0.9);
+  ctx.bezierCurveTo(x - r * 1.4, y - r * 0.1, x - r * 0.7, y - r * 1.2, x, y - r * 0.4);
+  ctx.bezierCurveTo(x + r * 0.7, y - r * 1.2, x + r * 1.4, y - r * 0.1, x, y + r * 0.9);
+  ctx.fill();
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function mix(a, b, k) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * k)).join(',')})`;
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons, hint) {
+  card.innerHTML = html + `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` +
+    (hint ? `<p class="hint">${hint}</p>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+function showMenu() {
+  state = 'menu';
+  newGame(true);
+  showCard(`
+    <h1>Flash <em>Path</em></h1>
+    <p class="sub">A <b>blue route</b> lights up for two seconds, then goes dark. Trace it from the dot to the ring before the bar runs out. Later rounds add turns, bigger grids and <i>red decoys</i> to ignore.</p>
+    ${best.score ? `<div class="lines"><div><span>Best score</span><span>${best.score}</span></div><div><span>Furthest round</span><span>${best.round}</span></div></div>` : ''}
+  `, [{ label: 'Play', run: start }], 'Trace: drag, tap cell by cell, or arrow keys · 3 lives · Pause: P · Mute: M');
+}
+function start() {
+  newGame(false);
+  state = 'play';
+  hideCard();
+}
+let pausedPhase = null;
+function pause() {
+  if (state !== 'play') return;
+  state = 'paused'; drag = null;
+  showCard(`<h1>Paused</h1><p class="sub">Round ${G.round} · ${G.score} points</p>`, [
+    { label: 'Resume', run: resume }, { label: 'Quit', ghost: true, run: showMenu },
+  ], G.phase === 'show' || G.phase === 'hide' ? 'The route will show again from the start' : '');
+}
+function resume() {
+  if (state !== 'paused') return;
+  // A route half-seen before the pause is shown again in full.
+  if (G.phase === 'show' || G.phase === 'hide') beginShow();
+  state = 'play'; hideCard();
+}
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+// Only the middle of a cell counts, so dragging across a corner can't clip a neighbour.
+function cellAt(px, py, inner = 0.42) {
+  const L = layout(), n = G.cfg.n;
+  const fx = (px - L.x0) / L.cs, fy = (py - L.y0) / L.cs;
+  const x = Math.floor(fx), y = Math.floor(fy);
+  if (x < 0 || y < 0 || x >= n || y >= n) return -1;
+  if (Math.abs(fx - x - 0.5) > inner || Math.abs(fy - y - 0.5) > inner) return -1;
+  return y * n + x;
+}
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'play' || G.phase !== 'trace') return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  const c = cellAt(e.clientX, e.clientY, 0.5);
+  if (c >= 0) stepTo(c);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  // Walk the segment in small steps so fast swipes don't skip cells.
+  const L = layout(), dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (L.cs / 5)));
+  for (let k = 1; k <= steps && drag; k++) {
+    const c = cellAt(drag.x + dx * k / steps, drag.y + dy * k / steps);
+    if (c >= 0) stepTo(c);
+  }
+  if (drag) { drag.x = e.clientX; drag.y = e.clientY; }
+});
+const endDrag = e => { if (drag && drag.id === e.pointerId) drag = null; };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if ((e.code === 'Space' || e.code === 'Enter') && (state === 'menu' || state === 'over')) { e.preventDefault(); start(); return; }
+  if (e.code === 'Space' && state === 'paused') { e.preventDefault(); resume(); return; }
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] }[e.code];
+  if (mv && state === 'play') {
+    e.preventDefault();
+    if (G.phase !== 'trace') return;
+    const n = G.cfg.n, last = G.traced[G.traced.length - 1];
+    const x = last % n + mv[0], y = ((last / n) | 0) + mv[1];
+    if (x < 0 || y < 0 || x >= n || y >= n) return;
+    stepTo(y * n + x);
+  }
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000;
+  const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
