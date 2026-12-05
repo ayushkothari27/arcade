@@ -256,11 +256,17 @@ function saveDaily(done = false) {
 }
 
 const moving = () => B && (Math.abs(B.px - B.at % B.n) > 0.001 || Math.abs(B.py - ((B.at / B.n) | 0)) > 0.001);
-let queued = null;
+// Land a slide that is still animating, so input never waits on drawing.
+function finishSlide() {
+  if (!moving()) return;
+  B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
+  arrived();
+}
 
 function move(d) {
   if (state !== 'playing') return;
-  if (moving()) { queued = d; return; }
+  finishSlide();
+  if (state !== 'playing') return;
   const j = slide(B.blocks, B.n, B.at, d);
   if (j === B.at) { sfx.stuck(); B.bump = 0.5; B.bumpDir = d; return; }
   B.history.push(B.at);
@@ -272,14 +278,12 @@ function undo() {
   if (state !== 'playing' || !B.history.length) return;
   B.at = B.history.pop();   // the slide you take back still counts
   B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
-  queued = null;
   sfx.undo(); saveDaily(false);
 }
 function restart() {
   if (state !== 'playing' || !B.history.length) return;
   B.at = B.start; B.history = [];   // moves and clock carry on
   B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
-  queued = null;
   sfx.undo(); saveDaily(false);
 }
 
@@ -345,7 +349,6 @@ function update(dt) {
   if (dist <= stepLen) {
     B.px = tx; B.py = ty;
     arrived();
-    if (queued !== null && state === 'playing') { const d = queued; queued = null; move(d); }
   } else { B.px += dx / dist * stepLen; B.py += dy / dist * stepLen; }
 }
 
@@ -580,10 +583,13 @@ function frame(ms) {
   const t = ms / 1000;
   const dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
   last = t;
-  update(dt);
-  draw();
-  const cd = document.getElementById('countdown');
-  if (cd && Math.floor(t) !== Math.floor(t - dt)) cd.textContent = countdown();
+  // Keep the loop alive even if one frame throws.
+  try {
+    update(dt);
+    draw();
+    const cd = document.getElementById('countdown');
+    if (cd && Math.floor(t) !== Math.floor(t - dt)) cd.textContent = countdown();
+  } catch (err) { console.error(err); }
   requestAnimationFrame(frame);
 }
 showMenu();
