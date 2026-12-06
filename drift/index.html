@@ -79,9 +79,10 @@
 // ─────────────────────────────────────────────────
 //  TUNING
 // ─────────────────────────────────────────────────
-const HW = 78;                 // half the track's width
-const MAXV = 440, ACC = 280;   // the throttle is always open; you only steer
-const STEER = 3.3;             // rad/s at speed
+const HW = 95;                 // half the track's width
+const MAXV = 360, ACC = 280;   // the throttle is always open; you only steer
+const STEER = 3.3;             // rad/s at full lock and speed
+const STEER_IN = 6, STEER_OUT = 9;   // how fast steering builds up while held, and lets go
 const TRACK_SCALE = 1.35;
 const GRIP = 9, SLIDE_GRIP = 6;      // sideways grip: full when straight, lower while you hold a turn
 const REDIRECT = 0.85, SCRUB = 0.6;   // share of caught slide kept as speed · speed lost per unit of slide
@@ -249,7 +250,9 @@ function update(dt) {
   G.time += dt;
   const c = G.car, T = G.T;
   const steer = steerInput();
-  c.steer += (steer - c.steer) * Math.min(1, dt * 14);
+  // Steering builds while you hold and lets go quickly: a tap nudges, a hold commits.
+  const rate = steer !== 0 && Math.sign(steer) === Math.sign(c.steer || steer) && Math.abs(steer) > Math.abs(c.steer) ? STEER_IN : STEER_OUT;
+  c.steer = steer > c.steer ? Math.min(steer, c.steer + rate * dt) : Math.max(steer, c.steer - rate * dt);
 
   const speed = Math.hypot(c.vx, c.vy);
   c.h += c.steer * STEER * dt * Math.min(1, speed / 160);
@@ -262,7 +265,9 @@ function update(dt) {
   // Top speed caps the car's whole speed, slide included.
   vf += (Math.hypot(vf, vr) < top ? ACC : -ACC * 2.2) * dt;
   vf = Math.max(vf, 0);
-  const grip = G.off ? 6 : (Math.abs(steer) > 0 ? SLIDE_GRIP : GRIP);
+  // Grip only drops toward a slide as the turn gets close to full lock.
+  const lock = Math.abs(c.steer) ** 3;
+  const grip = G.off ? 6 : GRIP - (GRIP - SLIDE_GRIP) * lock;
   // Grip swings the slide back in line with the nose: most of the sideways
   // speed turns into forward speed instead of vanishing, so a held slide
   // settles at a steady angle rather than spinning out.
