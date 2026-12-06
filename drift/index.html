@@ -83,7 +83,8 @@ const HW = 78;                 // half the track's width
 const MAXV = 440, ACC = 280;   // the throttle is always open; you only steer
 const STEER = 3.3;             // rad/s at speed
 const TRACK_SCALE = 1.35;
-const GRIP = 7.5, SLIDE_GRIP = 1.6;   // sideways grip: full when straight, low while you hold a turn
+const GRIP = 9, SLIDE_GRIP = 6;      // sideways grip: full when straight, lower while you hold a turn
+const REDIRECT = 0.85, SCRUB = 0.6;   // share of caught slide kept as speed · speed lost per unit of slide
 const GRASS_V = 150;
 const LAPS = 3;
 const DRIFT_MIN = 0.22;        // radians of slip before it counts as a drift
@@ -258,12 +259,18 @@ function update(dt) {
   const near = nearest(T, c.x, c.y);
   G.off = near.d > HW;
   const top = G.off ? GRASS_V : MAXV;
-  vf += (vf < top ? ACC : -ACC * 2.2) * dt;
+  // Top speed caps the car's whole speed, slide included.
+  vf += (Math.hypot(vf, vr) < top ? ACC : -ACC * 2.2) * dt;
   vf = Math.max(vf, 0);
   const grip = G.off ? 6 : (Math.abs(steer) > 0 ? SLIDE_GRIP : GRIP);
-  vr *= Math.exp(-grip * dt);
-  // Sliding scrubs a little speed.
-  vf -= Math.abs(vr) * 0.25 * dt;
+  // Grip swings the slide back in line with the nose: most of the sideways
+  // speed turns into forward speed instead of vanishing, so a held slide
+  // settles at a steady angle rather than spinning out.
+  const caught = vr * (1 - Math.exp(-grip * dt));
+  vr -= caught;
+  vf += Math.min(Math.abs(caught) * REDIRECT, Math.max(0, top - Math.hypot(vf, vr)));
+  // Sliding scrubs some speed: the longer the slide, the more it costs.
+  vf -= Math.abs(vr) * SCRUB * dt;
   c.vx = fx * vf + rx * vr; c.vy = fy * vf + ry * vr;
   c.x += c.vx * dt; c.y += c.vy * dt;
 
