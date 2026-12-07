@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Jigsaw</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+
+    #tools {
+      position: fixed; right: 10px; top: max(8px, env(safe-area-inset-top, 0px));
+      display: none; gap: 6px; z-index: 5; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 110px);
+    }
+    body.playing #tools { display: flex; }
+    .tool {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: rgba(26,26,46,0.85); border-radius: 12px; padding: 7px 12px; font-size: 0.8rem; font-weight: 600;
+    }
+    .tool:hover { color: var(--text); }
+    .tool.on { color: #1A1A2E; background: #E8C25A; border-color: #E8C25A; }
+    #status {
+      position: fixed; left: 12px; bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 5;
+      display: none; padding: 7px 12px; border-radius: 12px; background: rgba(26,26,46,0.85);
+      border: 1px solid var(--border); font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    #status b { color: var(--text); }
+    body.playing #status { display: block; }
+    #box {
+      position: fixed; right: 12px; bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 5;
+      width: min(240px, 38vw); border-radius: 10px; border: 2px solid rgba(232,194,90,0.6);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5); display: none; cursor: pointer;
+    }
+    body.playing.box #box { display: block; }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card.wide { width: min(820px, 100%); }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--yellow); border-radius: 50%; filter: blur(80px); opacity: 0.25; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: #E8C25A; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.1rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; margin-bottom: 1.1rem; background: var(--surface); }
+    .seg button {
+      font: inherit; color: var(--muted); background: none; border: none; cursor: pointer;
+      padding: 0.45rem 1rem; border-radius: 999px; font-weight: 600; font-size: 0.85rem;
+    }
+    .seg button.on { background: #E8C25A; color: #1A1A2E; }
+    .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 1rem; text-align: left; }
+    .place {
+      font: inherit; color: var(--text); cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+      border-radius: 14px; overflow: hidden; padding: 0; text-align: left; transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .place:hover { transform: translateY(-2px); border-color: rgba(232,194,90,0.6); }
+    .place img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #222240; }
+    .place div { padding: 0.5rem 0.7rem 0.6rem; }
+    .place b { display: block; font-size: 0.9rem; }
+    .place small { display: block; color: var(--muted); font-size: 0.72rem; margin-top: 1px; }
+    .place .tag { color: #E8C25A; }
+    .place .tag.done { color: #6FCF97; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--yellow);
+      color: var(--text); font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); line-height: 1.5; }
+    .link { font: inherit; background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.75rem; margin-top: 0.6rem; }
+    .link:hover { color: var(--text); }
+    .credits { text-align: left; font-size: 0.78rem; color: var(--muted); display: grid; gap: 0.5rem; margin-bottom: 1.2rem; }
+    .credits b { color: var(--text); }
+    .credits a { color: #E8C25A; }
+    .credit-line { font-size: 0.72rem; color: var(--muted); margin: -0.6rem 0 1.1rem; }
+    .credit-line a { color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 0.8rem 0 0.4rem; }
+    .bar i { display: block; height: 100%; background: #E8C25A; width: 0; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tools">
+  <button class="tool" id="edges-btn" title="Show only edge pieces (E)">Edges</button>
+  <button class="tool" id="box-btn" title="Show the picture on the box (B)">Picture</button>
+  <button class="tool" id="ghost-btn" title="Faint picture inside the frame (G)">Ghost</button>
+  <button class="tool" id="fit-btn" title="Fit everything on screen (F)">Fit</button>
+  <button class="tool" id="menu-btn" title="Pause (P / Esc)">Menu</button>
+</div>
+<div id="status"></div>
+<img id="box" alt="The finished picture">
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  PLACES  (photos from Wikimedia Commons; credits shown in the game)
+// ─────────────────────────────────────────────────
+const BY_SA_4 = ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0'];
+const BY_SA_3 = ['CC BY-SA 3.0', 'https://creativecommons.org/licenses/by-sa/3.0'];
+const PLACES = [
+  { k: 'taj-mahal', name: 'Taj Mahal', where: 'Agra, India', by: 'Yann; edited by Jim Carter', lic: BY_SA_4, src: 'File:Taj_Mahal_(Edited).jpeg' },
+  { k: 'colosseum', name: 'Colosseum', where: 'Rome, Italy', by: 'FeaturedPics', lic: BY_SA_4, src: 'File:Colosseo_2020.jpg' },
+  { k: 'machu-picchu', name: 'Machu Picchu', where: 'Cusco Region, Peru', by: 'Draceane', lic: BY_SA_4, src: 'File:Machu_Picchu,_2023_(012).jpg' },
+  { k: 'sydney-opera-house', name: 'Sydney Opera House', where: 'Sydney, Australia', by: 'BAVhah', lic: BY_SA_4, src: 'File:Sydney_Opera_House_2026.jpg' },
+  { k: 'great-wall', name: 'Great Wall of China', where: 'Jinshanling, China', by: 'Severin.stalder', lic: BY_SA_3, src: 'File:The_Great_Wall_of_China_at_Jinshanling-edit.jpg' },
+  { k: 'neuschwanstein', name: 'Neuschwanstein Castle', where: 'Bavaria, Germany', by: 'AuHaidhausen', lic: ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0'], src: 'File:Schloss_Neuschwanstein_(45_mm).jpg' },
+  { k: 'petra', name: 'Petra', where: 'Ma’an, Jordan', by: 'Azurfrog', lic: BY_SA_3, src: 'File:Al_Deir_Petra.JPG' },
+  { k: 'golden-gate', name: 'Golden Gate Bridge', where: 'San Francisco, USA', by: 'Frank Schulenburg', lic: BY_SA_4, src: 'File:Golden_Gate_Bridge_as_seen_from_Battery_East.jpg' },
+  { k: 'mount-fuji', name: 'Mount Fuji', where: 'Honshu, Japan', by: 'Suicasmo', lic: BY_SA_4, src: 'File:View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg' },
+  { k: 'giza', name: 'Pyramids of Giza', where: 'Giza, Egypt', by: 'KennyOMG', lic: BY_SA_4, src: 'File:Pyramids_of_the_Giza_Necropolis.jpg' },
+  { k: 'angkor-wat', name: 'Angkor Wat', where: 'Siem Reap, Cambodia', by: 'Bjørn Christian Tørrissen', lic: BY_SA_4, src: 'File:Angkor_Wat.jpg' },
+  { k: 'moraine-lake', name: 'Moraine Lake', where: 'Banff, Canada', by: 'Gorgo', lic: ['Public domain', ''], src: 'File:Moraine_Lake_17092005.jpg' },
+];
+const SIZES = [500, 750, 1000];
+const commons = p => 'https://commons.wikimedia.org/wiki/' + encodeURI(p.src);
+
+// ─────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+function drop(k) { try { localStorage.removeItem(k); } catch {} }
+const saveKey = (k, n) => `jigsaw-${k}-${n}`;
+let best = load('jigsaw-best', {});           // "place-size" -> fastest seconds
+let size = load('jigsaw-size', 500);
+if (!SIZES.includes(size)) size = 500;
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  lift:  () => tone(380, 0.05, { type: 'sine', vol: 0.025, to: 440 }),
+  snap:  () => { tone(900, 0.04, { type: 'square', vol: 0.03 }); tone(620, 0.07, { vol: 0.05, delay: 0.015 }); },
+  place: () => { tone(330, 0.12, { vol: 0.08, to: 300 }); tone(660, 0.08, { type: 'sine', vol: 0.04, delay: 0.03 }); },
+  win:   () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.35, { vol: 0.07, delay: i * 0.09 })),
+};
+
+// ─────────────────────────────────────────────────
+//  CUTTING
+//  World units are image pixels; the frame sits at (0,0)-(W,H).
+//  Each inner edge is one shared curve, so neighbours fit exactly.
+// ─────────────────────────────────────────────────
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+// Columns and rows close to n pieces, with cells as square as possible.
+function grid(n, W, H) {
+  let bestG = null, bestS = Infinity;
+  for (let cols = 4; cols <= 90; cols++) {
+    const rows = Math.max(3, Math.round(cols * H / W));
+    const s = Math.abs(cols * rows - n) / n + Math.abs(Math.log((W / cols) / (H / rows))) * 0.3;
+    if (s < bestS) { bestS = s; bestG = { cols, rows }; }
+  }
+  return bestG;
+}
+
+// One tab: 10 points (start, 3 cubic curves) along u in [0,1], v sideways.
+function tab(rng) {
+  const j = 0.04, t = 0.09 + rng() * 0.025, r = () => (rng() * 2 - 1) * j;
+  const a = r() * 0.5, b = r(), c = r(), d = r(), e = r() * 0.5, f = rng() < 0.5 ? 1 : -1;
+  return [[0, 0], [0.2, a], [0.5 + b + d, -t + c], [0.5 - t + b, t + c], [0.5 - 2 * t + b - d, 3 * t + c],
+          [0.5 + 2 * t + b - d, 3 * t + c], [0.5 + t + b, t + c], [0.5 + b + d, -t + c], [0.8, e], [1, 0]]
+    .map(([u, v]) => [u, v * f]);
+}
+
+const MARGIN = 0.36;   // tabs reach ~0.35 of a cell past the edge
+
+function cut(P) {
+  const { cols, rows, cw, ch } = P, rng = mulberry32(P.seed);
+  // h[r][c]: horizontal edge at y=r between rows r-1 and r; v[c][r]: vertical edge at x=c.
+  const h = [], v = [];
+  for (let r = 1; r < rows; r++) { h[r] = []; for (let c = 0; c < cols; c++) h[r][c] = tab(rng).map(([u, w]) => [c + u, r + w]); }
+  for (let c = 1; c < cols; c++) { v[c] = []; for (let r = 0; r < rows; r++) v[c][r] = tab(rng).map(([u, w]) => [c + w, r + u]); }
+
+  const mx = MARGIN * cw, my = MARGIN * ch;
+  const sw = Math.ceil(cw + 2 * mx), sh = Math.ceil(ch + 2 * my);
+  const pieces = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const path = new Path2D();
+    const X = x => (x - c) * cw, Y = y => (y - r) * ch;
+    const side = (pts, rev) => {
+      const q = rev ? pts.slice().reverse() : pts;
+      for (let i = 1; i < 10; i += 3) path.bezierCurveTo(X(q[i][0]), Y(q[i][1]), X(q[i + 1][0]), Y(q[i + 1][1]), X(q[i + 2][0]), Y(q[i + 2][1]));
+    };
+    path.moveTo(0, 0);
+    if (r === 0) path.lineTo(cw, 0); else side(h[r][c], false);
+    if (c === cols - 1) path.lineTo(cw, ch); else side(v[c + 1][r], false);
+    if (r === rows - 1) path.lineTo(0, ch); else side(h[r + 1][c], true);
+    if (c === 0) path.lineTo(0, 0); else side(v[c][r], true);
+    path.closePath();
+
+    // Sprite at image resolution: the photo clipped to the piece, with a soft bevel.
+    const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh;
+    const g = cv.getContext('2d');
+    g.translate(mx, my);
+    g.save(); g.clip(path);
+    const x0 = Math.max(0, c * cw - mx), y0 = Math.max(0, r * ch - my);
+    const x1 = Math.min(P.W, (c + 1) * cw + mx), y1 = Math.min(P.H, (r + 1) * ch + my);
+    g.drawImage(P.img, x0, y0, x1 - x0, y1 - y0, x0 - c * cw, y0 - r * ch, x1 - x0, y1 - y0);
+    const lw = Math.max(1, cw / 45);
+    g.lineWidth = lw * 2; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.stroke(path);
+    g.translate(lw * 0.7, lw * 0.7); g.lineWidth = lw * 1.6; g.strokeStyle = 'rgba(255,255,255,0.22)'; g.stroke(path);
+    g.restore();
+
+    pieces.push({ c, r, x: 0, y: 0, g: pieces.length, path, sprite: cv,
+                  edge: c === 0 || r === 0 || c === cols - 1 || r === rows - 1 });
+  }
+  P.mx = mx; P.my = my; P.sw = sw; P.sh = sh;
+  return pieces;
+}
+
+// Loose pieces go in slots around the frame, nearest rings first.
+function scatter(P, ids, rng) {
+  const { W, H, cw, ch } = P;
+  const sx = cw * 1.5, sy = ch * 1.5, gap = Math.min(cw, ch) * 0.9;
+  let R = gap + sx, slots = [];
+  for (;;) {
+    slots = [];
+    for (let y = -R; y + ch <= H + R; y += sy) for (let x = -R; x + cw <= W + R; x += sx) {
+      if (x + cw > -gap && x < W + gap && y + ch > -gap && y < H + gap) continue;
+      slots.push([x, y]);
+    }
+    if (slots.length >= ids.length) break;
+    R += Math.max(sx, sy);
+  }
+  for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+  ids.forEach((id, k) => {
+    const p = P.pieces[id];
+    p.x = slots[k][0] + (rng() - 0.5) * cw * 0.3;
+    p.y = slots[k][1] + (rng() - 0.5) * ch * 0.3;
+  });
+}
+
+// ─────────────────────────────────────────────────
+//  PUZZLE STATE
+// ─────────────────────────────────────────────────
+let P = null;                 // current puzzle
+let state = 'menu';           // menu | loading | playing | paused | won
+let edgesOnly = false, ghost = false;
+let dirty = true;
+
+function newGroups(n) {
+  P.groups = new Map(); P.order = [];
+  for (let i = 0; i < n; i++) { P.groups.set(i, { id: i, members: [i], placed: false, edge: P.pieces[i].edge }); P.order.push(i); }
+}
+
+function groupVisible(g) { return !edgesOnly || g.placed || g.edge; }
+function placedCount() { let n = 0; for (const g of P.groups.values()) if (g.placed) n += g.members.length; return n; }
+
+function moveGroup(g, dx, dy) { for (const i of g.members) { P.pieces[i].x += dx; P.pieces[i].y += dy; } }
+
+function toTop(g) {
+  const k = P.order.indexOf(g.id); if (k >= 0) P.order.splice(k, 1);
+  if (g.placed) P.order.unshift(g.id); else P.order.push(g.id);
+}
+
+function merge(into, from) {
+  for (const i of from.members) { P.pieces[i].g = into.id; into.members.push(i); }
+  into.edge = into.edge || from.edge;
+  P.groups.delete(from.id);
+  P.order.splice(P.order.indexOf(from.id), 1);
+}
+
+function snapThreshold() { const m = Math.min(P.cw, P.ch); return Math.min(m * 0.45, Math.max(m * 0.22, 9 / view.z)); }
+
+// After a drop: join any neighbour that lines up, then lock into the frame if close enough.
+function settle(g) {
+  const thr = snapThreshold(), thr2 = thr * thr;
+  let joined = false;
+  for (let again = true; again;) {
+    again = false;
+    outer:
+    for (const i of g.members) {
+      const p = P.pieces[i];
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const c = p.c + dc, r = p.r + dr;
+        if (c < 0 || r < 0 || c >= P.cols || r >= P.rows) continue;
+        const q = P.pieces[r * P.cols + c];
+        if (q.g === g.id) continue;
+        const other = P.groups.get(q.g);
+        if (!groupVisible(other)) continue;
+        const dx = q.x - (p.x + dc * P.cw), dy = q.y - (p.y + dr * P.ch);
+        if (dx * dx + dy * dy > thr2) continue;
+        if (g.placed) { moveGroup(other, -dx, -dy); merge(g, other); }
+        else if (other.placed) { moveGroup(g, dx, dy); merge(other, g); g = other; }
+        else { moveGroup(g, dx, dy); merge(g, other); }
+        joined = true; again = true;
+        break outer;
+      }
+    }
+  }
+  let placedNow = false;
+  if (!g.placed) {
+    const p = P.pieces[g.members[0]];
+    const dx = p.c * P.cw - p.x, dy = p.r * P.ch - p.y;
+    if (dx * dx + dy * dy <= thr2 || g.members.length === P.pieces.length) {
+      moveGroup(g, dx, dy); g.placed = true; placedNow = true;
+    }
+  }
+  toTop(g);
+  if (placedNow) sfx.place(); else if (joined) sfx.snap();
+  if (placedNow || joined) flash(g);
+  dirty = true;
+  updateStatus();
+  if (placedCount() === P.pieces.length) win();
+}
+
+let flashG = null, flashT = 0;
+function flash(g) { flashG = g.id; flashT = performance.now(); }
+
+// ─────────────────────────────────────────────────
+//  SAVE / RESUME
+// ─────────────────────────────────────────────────
+let saveTimer = 0;
+function queueSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+function saveNow() {
+  clearTimeout(saveTimer);
+  if (!P || !P.pieces || state === 'won') return;
+  save(saveKey(P.place.k, P.n), {
+    v: 1, seed: P.seed, cols: P.cols, rows: P.rows, t: Math.round(elapsed()), done: placedCount(),
+    x: P.pieces.map(p => Math.round(p.x)), y: P.pieces.map(p => Math.round(p.y)), g: P.pieces.map(p => p.g),
+    placed: [...P.groups.values()].filter(g => g.placed).map(g => g.id), order: P.order,
+  });
+}
+
+function restore(s) {
+  if (!s || s.v !== 1 || s.cols !== P.cols || s.rows !== P.rows || s.x.length !== P.pieces.length) return false;
+  P.groups = new Map();
+  P.pieces.forEach((p, i) => {
+    p.x = s.x[i]; p.y = s.y[i]; p.g = s.g[i];
+    if (!P.groups.has(p.g)) P.groups.set(p.g, { id: p.g, members: [], placed: false, edge: false });
+    const g = P.groups.get(p.g); g.members.push(i); g.edge = g.edge || p.edge;
+  });
+  for (const id of s.placed) if (P.groups.has(id)) P.groups.get(id).placed = true;
+  // Saved positions are rounded: line each group up on its first piece again, and
+  // put placed pieces exactly in their cells.
+  for (const g of P.groups.values()) {
+    const f = P.pieces[g.members[0]];
+    const ox = g.placed ? 0 : f.x - f.c * P.cw, oy = g.placed ? 0 : f.y - f.r * P.ch;
+    for (const i of g.members) { const p = P.pieces[i]; p.x = ox + p.c * P.cw; p.y = oy + p.r * P.ch; }
+  }
+  P.order = s.order.filter(id => P.groups.has(id));
+  for (const id of P.groups.keys()) if (!P.order.includes(id)) P.order.push(id);
+  P.order.sort((a, b) => P.groups.get(b).placed - P.groups.get(a).placed);
+  P.time = s.t || 0;
+  return true;
+}
+
+// ─────────────────────────────────────────────────
+//  TIMER (a record only; runs while you're playing)
+// ─────────────────────────────────────────────────
+let runFrom = 0;
+function elapsed() { return P ? P.time + (state === 'playing' && runFrom ? (performance.now() - runFrom) / 1000 : 0) : 0; }
+function stopClock() { if (P && runFrom) { P.time += (performance.now() - runFrom) / 1000; runFrom = 0; } }
+function startClock() { runFrom = performance.now(); }
+function fmt(s) {
+  s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+}
+
+// ─────────────────────────────────────────────────
+//  VIEW
+// ─────────────────────────────────────────────────
+const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
+const hitCtx = document.createElement('canvas').getContext('2d');
+let dpr = 1, VW = 0, VH = 0;
+const view = { x: 0, y: 0, z: 1 };   // screen = world * z + (x, y)
+
+function resize() {
+  const cx = VW / 2, cy = VH / 2, wx = (cx - view.x) / view.z, wy = (cy - view.y) / view.z;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  VW = innerWidth; VH = innerHeight;
+  cvs.width = Math.round(VW * dpr); cvs.height = Math.round(VH * dpr);
+  if (cx) { view.x = VW / 2 - wx * view.z; view.y = VH / 2 - wy * view.z; }
+  dirty = true;
+}
+addEventListener('resize', resize);
+
+function zoomAt(sx, sy, f) {
+  if (!P) return;
+  const nz = Math.max(minZoom(), Math.min(4, view.z * f));
+  view.x = sx - (sx - view.x) * nz / view.z;
+  view.y = sy - (sy - view.y) * nz / view.z;
+  view.z = nz; dirty = true;
+}
+function minZoom() { return Math.min(VW, VH) / (Math.max(P.W, P.H) * 6); }
+
+function fit() {
+  let x0 = 0, y0 = 0, x1 = P.W, y1 = P.H;
+  for (const g of P.groups.values()) {
+    if (!groupVisible(g)) continue;
+    for (const i of g.members) { const p = P.pieces[i]; x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + P.cw); y1 = Math.max(y1, p.y + P.ch); }
+  }
+  const top = 52, bot = 46, pad = 12;
+  const z = Math.min((VW - pad * 2) / (x1 - x0), (VH - top - bot) / (y1 - y0));
+  view.z = z;
+  view.x = (VW - (x1 - x0) * z) / 2 - x0 * z;
+  view.y = top + ((VH - top - bot) - (y1 - y0) * z) / 2 - y0 * z;
+  dirty = true;
+}
+
+const toWorld = (sx, sy) => [(sx - view.x) / view.z, (sy - view.y) / view.z];
+
+function hit(sx, sy) {
+  const [wx, wy] = toWorld(sx, sy);
+  for (let k = P.order.length - 1; k >= 0; k--) {
+    const g = P.groups.get(P.order[k]);
+    if (!groupVisible(g)) continue;
+    for (const i of g.members) {
+      const p = P.pieces[i], lx = wx - p.x, ly = wy - p.y;
+      if (lx < -P.mx || ly < -P.my || lx > P.cw + P.mx || ly > P.ch + P.my) continue;
+      if (hitCtx.isPointInPath(p.path, lx, ly)) return g;
+    }
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+let drag = null;   // { g, wx, wy, moved }
+
+function draw(now) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#1A1A2E'; ctx.fillRect(0, 0, VW, VH);
+  if (!P || !P.pieces) return;
+  ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
+  const px = 1 / view.z;
+
+  // Frame
+  ctx.fillStyle = '#222240'; ctx.fillRect(0, 0, P.W, P.H);
+  if (state === 'won' || (state === 'paused' && P.complete)) { ctx.drawImage(P.img, 0, 0); return; }
+  if (ghost) { ctx.globalAlpha = 0.16; ctx.drawImage(P.img, 0, 0); ctx.globalAlpha = 1; }
+  ctx.strokeStyle = 'rgba(232,194,90,0.45)'; ctx.lineWidth = 2 * px; ctx.strokeRect(-px, -px, P.W + 2 * px, P.H + 2 * px);
+
+  const vx0 = -view.x / view.z, vy0 = -view.y / view.z, vx1 = vx0 + VW / view.z, vy1 = vy0 + VH / view.z;
+  for (const id of P.order) {
+    const g = P.groups.get(id);
+    if (!groupVisible(g)) continue;
+    const lifted = drag && drag.g === g;
+    if (lifted) { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 12 * dpr; ctx.shadowOffsetY = 4 * dpr; }
+    for (const i of g.members) {
+      const p = P.pieces[i], x = p.x - P.mx, y = p.y - P.my;
+      if (x > vx1 || y > vy1 || x + P.sw < vx0 || y + P.sh < vy0) continue;
+      ctx.drawImage(p.sprite, x, y);
+    }
+    if (lifted) { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+  }
+
+  // A brief glow on whatever just clicked together.
+  if (flashG !== null && P.groups.has(flashG)) {
+    const a = 1 - (now - flashT) / 450;
+    if (a > 0) {
+      ctx.globalAlpha = a * 0.5; ctx.globalCompositeOperation = 'lighter';
+      for (const i of P.groups.get(flashG).members) { const p = P.pieces[i]; ctx.drawImage(p.sprite, p.x - P.mx, p.y - P.my); }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      dirty = true;
+    } else flashG = null;
+  }
+}
+
+function loop(now) {
+  if (dirty) { dirty = false; draw(now); }
+  requestAnimationFrame(loop);
+}
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+const pointers = new Map();
+let pan = null, pinch = null;
+
+cvs.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (state !== 'playing') return;
+  cvs.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    if (drag) { settle(drag.g); drag = null; queueSave(); }
+    pan = null;
+    const [a, b] = [...pointers.values()];
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+    return;
+  }
+  if (pointers.size > 2) return;
+  const g = hit(e.clientX, e.clientY);
+  if (g && !g.placed) {
+    const [wx, wy] = toWorld(e.clientX, e.clientY);
+    drag = { g, wx, wy };
+    toTop(g); sfx.lift(); dirty = true;
+  } else {
+    pan = { x: e.clientX, y: e.clientY };
+  }
+});
+
+cvs.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) {
+    if (state === 'playing' && e.pointerType === 'mouse') { const g = hit(e.clientX, e.clientY); cvs.style.cursor = g && !g.placed ? 'grab' : 'default'; }
+    return;
+  }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    view.x += cx - pinch.cx; view.y += cy - pinch.cy;
+    zoomAt(cx, cy, d / pinch.d);
+    pinch = { d, cx, cy }; dirty = true;
+  } else if (drag) {
+    const [wx, wy] = toWorld(e.clientX, e.clientY);
+    moveGroup(drag.g, wx - drag.wx, wy - drag.wy);
+    drag.wx = wx; drag.wy = wy; dirty = true;
+    cvs.style.cursor = 'grabbing';
+  } else if (pan) {
+    view.x += e.clientX - pan.x; view.y += e.clientY - pan.y;
+    pan = { x: e.clientX, y: e.clientY }; dirty = true;
+  }
+});
+
+function release(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (drag && pointers.size === 0) { const g = drag.g; drag = null; settle(g); queueSave(); }
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 1) { const [p] = [...pointers.values()]; pan = { x: p.x, y: p.y }; }
+  if (pointers.size === 0) pan = null;
+  dirty = true;
+}
+cvs.addEventListener('pointerup', release);
+cvs.addEventListener('pointercancel', release);
+
+// Mouse wheel zooms; trackpad two-finger scroll pans, pinch (ctrl+wheel) zooms.
+cvs.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (state !== 'playing') return;
+  const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
+  if (e.ctrlKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01));
+  else if (mouseWheel) zoomAt(e.clientX, e.clientY, Math.exp(-Math.sign(e.deltaY) * 0.18));
+  else { view.x -= e.deltaX; view.y -= e.deltaY; dirty = true; }
+}, { passive: false });
+
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape' || k === 'p') { if (state === 'playing') pause(); else if (state === 'paused') resume(); return; }
+  if (state !== 'playing') return;
+  if (k === 'e') toggleEdges();
+  else if (k === 'g') toggleGhost();
+  else if (k === 'b') toggleBox();
+  else if (k === 'f') fit();
+  else if (k === '+' || k === '=') zoomAt(VW / 2, VH / 2, 1.25);
+  else if (k === '-' || k === '_') zoomAt(VW / 2, VH / 2, 0.8);
+  else if (k === 'arrowleft') { view.x += 80; dirty = true; }
+  else if (k === 'arrowright') { view.x -= 80; dirty = true; }
+  else if (k === 'arrowup') { view.y += 80; dirty = true; }
+  else if (k === 'arrowdown') { view.y -= 80; dirty = true; }
+  else return;
+  e.preventDefault();
+});
+
+function toggleEdges() { edgesOnly = !edgesOnly; document.getElementById('edges-btn').classList.toggle('on', edgesOnly); dirty = true; }
+function toggleGhost() { ghost = !ghost; document.getElementById('ghost-btn').classList.toggle('on', ghost); dirty = true; }
+function toggleBox() { const on = document.body.classList.toggle('box'); document.getElementById('box-btn').classList.toggle('on', on); }
+for (const [id, fn] of [['edges-btn', toggleEdges], ['ghost-btn', toggleGhost], ['box-btn', toggleBox], ['fit-btn', fit], ['menu-btn', pause]])
+  document.getElementById(id).addEventListener('click', e => { e.currentTarget.blur(); fn(); });
+document.getElementById('box').addEventListener('click', toggleBox);
+
+addEventListener('blur', () => { if (state === 'playing') pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'playing') pause(); });
+addEventListener('pagehide', saveNow);
+
+// ─────────────────────────────────────────────────
+//  SCREENS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay'), card = document.getElementById('card');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function show(html, wide) { card.className = 'card' + (wide ? ' wide' : ''); card.innerHTML = html; overlay.classList.remove('hidden'); card.scrollTop = 0; }
+function hide() { overlay.classList.add('hidden'); }
+const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => { ensureAudio(); fn(); }); };
+const fmtN = n => n.toLocaleString('en-US');
+
+function placeStatus(p) {
+  const s = load(saveKey(p.k, size), null), b = best[p.k + '-' + size];
+  if (s && s.done !== undefined) return `<span class="tag">${Math.floor(100 * s.done / s.x.length)}% placed · ${fmt(s.t)}</span>`;
+  if (b) return `<span class="tag done">✓ Best ${fmt(b)}</span>`;
+  return p.where;
+}
+
+function showMenu() {
+  saveNow();
+  state = 'menu'; stopClock(); P = null; drag = null;
+  document.body.classList.remove('playing');
+  dirty = true;
+  show(`
+    <h1>Jig<em>saw</em></h1>
+    <p class="sub">Famous places of the world, cut into hundreds of pieces</p>
+    <div class="seg">${SIZES.map(n => `<button data-n="${n}" class="${n === size ? 'on' : ''}">${n} pieces</button>`).join('')}</div>
+    <div class="places">${PLACES.map((p, i) => `
+      <button class="place" data-i="${i}"><img src="img/thumb/${p.k}.jpg" alt="" loading="lazy">
+        <div><b>${esc(p.name)}</b><small>${placeStatus(p)}</small></div></button>`).join('')}</div>
+    <p class="hint">Drag pieces · drag the table to pan · pinch, wheel or +/− to zoom<br>Pieces click together and lock into the frame · progress saves itself</p>
+    <button class="link" id="credits">Photo credits</button>`, true);
+  card.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { size = +b.dataset.n; save('jigsaw-size', size); showMenu(); }));
+  card.querySelectorAll('.place').forEach(b => b.addEventListener('click', () => { ensureAudio(); start(PLACES[+b.dataset.i], size, false); }));
+  on('credits', showCredits);
+}
+
+function showCredits() {
+  show(`
+    <h1>Photo <em>credits</em></h1>
+    <p class="sub">All photos come from Wikimedia Commons</p>
+    <div class="credits">${PLACES.map(p => `<div><b>${esc(p.name)}</b> by ${esc(p.by)}, <a href="${commons(p)}" target="_blank" rel="noopener">source</a>, ${p.lic[1] ? `<a href="${p.lic[1]}" target="_blank" rel="noopener">${p.lic[0]}</a>` : p.lic[0]}. Resized and cut into pieces.</div>`).join('')}</div>
+    <div class="btns"><button class="btn" id="back">Back</button></div>`, true);
+  on('back', showMenu);
+}
+
+function creditLine(p) {
+  return `<p class="credit-line">Photo: ${esc(p.by)} · <a href="${commons(p)}" target="_blank" rel="noopener">${p.lic[0]}</a></p>`;
+}
+
+async function start(place, n, fresh) {
+  state = 'loading';
+  show(`<h1>${esc(place.name)}</h1><p class="sub">Cutting ${fmtN(n)} pieces…</p><div class="bar"><i id="bar"></i></div>`);
+  const img = new Image();
+  img.src = `img/${place.k}.jpg`;
+  try { await img.decode(); } catch {
+    show(`<h1>Oops</h1><p class="sub">That photo didn't load.</p><div class="btns"><button class="btn" id="back">Back</button></div>`);
+    on('back', showMenu); return;
+  }
+  document.getElementById('bar').style.width = '40%';
+  await new Promise(r => setTimeout(r, 30));
+  if (state !== 'loading') return;
+
+  const W = img.naturalWidth, H = img.naturalHeight, { cols, rows } = grid(n, W, H);
+  const saved = fresh ? null : load(saveKey(place.k, n), null);
+  const seed = saved && saved.cols === cols && saved.rows === rows ? saved.seed : (Math.random() * 2 ** 32) >>> 0;
+  P = { place, n, img, W, H, cols, rows, cw: W / cols, ch: H / rows, seed, time: 0, complete: false };
+  P.pieces = cut(P);
+  if (!(saved && restore(saved))) {
+    newGroups(P.pieces.length);
+    scatter(P, P.pieces.map((_, i) => i), mulberry32(seed ^ 0x9E3779B9));
+    P.time = 0;
+  }
+  document.getElementById('box').src = img.src;
+  edgesOnly = false; document.getElementById('edges-btn').classList.remove('on');
+  hide();
+  document.body.classList.add('playing');
+  state = 'playing'; startClock();
+  fit(); updateStatus(); saveNow();
+}
+
+function pause() {
+  if (state !== 'playing' || !P) return;
+  if (drag) { settle(drag.g); drag = null; }
+  stopClock(); state = 'paused'; saveNow();
+  const done = placedCount(), all = P.pieces.length;
+  show(`
+    <div class="new">PAUSED</div>
+    <h1>${esc(P.place.name)}</h1>
+    <p class="sub">${esc(P.place.where)}</p>
+    <div class="lines">
+      <div><span>Placed</span><span>${fmtN(done)} / ${fmtN(all)}</span></div>
+      <div><span>Time</span><span>${fmt(P.time)}</span></div>
+    </div>
+    <div class="btns"><button class="btn" id="resume">Resume</button><button class="btn ghost" id="menu">All puzzles</button></div>
+    <button class="link" id="over">Start this one over</button>`);
+  on('resume', resume);
+  on('menu', showMenu);
+  on('over', () => {
+    show(`<h1>Start <em>over?</em></h1><p class="sub">Every piece goes back on the table, and the clock resets.</p>
+      <div class="btns"><button class="btn" id="yes">Start over</button><button class="btn ghost" id="no">Keep going</button></div>`);
+    on('yes', () => { const p = P.place, n = P.n; drop(saveKey(p.k, n)); P = null; start(p, n, true); });
+    on('no', resume);
+  });
+}
+
+function resume() {
+  if (state !== 'paused') return;
+  hide(); state = 'playing'; startClock(); dirty = true;
+}
+
+function win() {
+  stopClock(); state = 'won'; P.complete = true;
+  const key = P.place.k + '-' + P.n, t = Math.round(P.time), rec = !best[key] || t < best[key];
+  if (rec) { best[key] = t; save('jigsaw-best', best); }
+  drop(saveKey(P.place.k, P.n));
+  document.body.classList.remove('playing', 'box');
+  document.getElementById('box-btn').classList.remove('on');
+  sfx.win(); fit();
+  setTimeout(() => {
+    if (state !== 'won') return;
+    show(`
+      <div class="new">${rec ? 'NEW BEST' : 'COMPLETE'}</div>
+      <h1>${esc(P.place.name)}</h1>
+      <p class="sub">${esc(P.place.where)}</p>
+      <div class="big">${fmt(t)}</div>
+      ${creditLine(P.place)}
+      <div class="lines"><div><span>Pieces</span><span>${fmtN(P.pieces.length)}</span></div>${best[key] ? `<div><span>Best</span><span>${fmt(best[key])}</span></div>` : ''}</div>
+      <div class="btns"><button class="btn" id="menu">Next puzzle</button><button class="btn ghost" id="admire">Admire it</button></div>`);
+    on('menu', showMenu);
+    on('admire', () => {
+      hide();
+      const back = () => { removeEventListener('pointerdown', back, true); removeEventListener('keydown', back, true); if (state === 'won') showMenu(); };
+      setTimeout(() => { addEventListener('pointerdown', back, true); addEventListener('keydown', back, true); }, 50);
+    });
+  }, 900);
+}
+
+function updateStatus() {
+  if (P && P.pieces && (state === 'playing' || state === 'paused')) {
+    document.getElementById('status').innerHTML = `<b>${fmtN(placedCount())}</b> / ${fmtN(P.pieces.length)} placed · ${fmt(elapsed())}`;
+  }
+}
+setInterval(updateStatus, 1000);
+
+resize();
+showMenu();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

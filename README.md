@@ -13,7 +13,7 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 | **Shatter** | `shatter/` | Brick breaker: pop pixel-art pictures made of dots, multiply your balls, endless levels |
 | **Snake** | `snake/` | Classic snake: eat, grow, speed up; walls or wraparound mode, timed bonus gems |
 | **Trail** | `trail/` | Light-wall duel vs 1–3 CPU riders: cut them off, boost to race for space; first to 3 rounds |
-| **Gravity Flip** | `gravity-flip/` | One-screen platformer: gravity turns over on a countdown ring, spikes stand up on the side you're falling toward; 8 rooms, a gem in most |
+| **Jigsaw** | `jigsaw/` | 500, 750 or 1,000-piece jigsaws of famous places from real photos: pieces click together and lock into the frame, edge filter, box picture, progress saves itself |
 | **Ricochet** | `ricochet/` | Daily slide puzzle: the puck only stops at blocks and edges, stop it on the ring; par is the fewest moves, one route per board, practice boards too |
 | **Flash Path** | `flash-path/` | Memory puzzle: a route lights up for two seconds, then trace it from the dot to the ring; turns, red decoys and bigger grids each round |
 | **Beacons** | `beacons/` | Daily logic grid: light one beacon in every row, column and coloured region, with no two touching; one answer per board, plus 6×6, 7×7 and 9×9 practice |
