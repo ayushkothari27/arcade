@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Halves</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #tools {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(18px, env(safe-area-inset-bottom, 0px));
+      display: none; gap: 8px; z-index: 5; align-items: center;
+    }
+    body.playing #tools { display: flex; }
+    .tool {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); border-radius: 14px; padding: 10px 16px; font-size: 0.85rem; font-weight: 600;
+    }
+    .tool:hover { color: var(--text); }
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--indigo); border-radius: 50%; filter: blur(80px); opacity: 0.3; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: #A5A8FF; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(165,168,255,0.6); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.78rem; }
+    .mode.daily { border-color: rgba(165,168,255,0.4); background: rgba(165,168,255,0.08); }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: var(--indigo);
+      color: var(--text); font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tools">
+  <button class="tool" id="undo-btn" title="Undo (U or Z)">↶ Undo</button>
+  <button class="tool" id="clear-btn">Clear</button>
+  <button class="tool" id="new-btn">New board</button>
+  <button class="tool" id="menu-btn">Menu</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  PUZZLE
+//  Fill the grid with amber and indigo. Every row and column is half and
+//  half, never three of a kind in a row, and no two rows (or columns) alike.
+// ─────────────────────────────────────────────────
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+// Lines as index lists: rows, then columns.
+function linesOf(n) {
+  const L = [];
+  for (let r = 0; r < n; r++) L.push([...Array(n).keys()].map(c => r * n + c));
+  for (let c = 0; c < n; c++) L.push([...Array(n).keys()].map(r => r * n + c));
+  return L;
+}
+// Fill what the rules force. Returns false on a contradiction.
+function propagate(g, n, L) {
+  const half = n / 2;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const line of L) {
+      let c0 = 0, c1 = 0;
+      for (const i of line) { if (g[i] === 0) c0++; else if (g[i] === 1) c1++; }
+      if (c0 > half || c1 > half) return false;
+      if (c0 === half && c1 < half) { for (const i of line) if (g[i] < 0) { g[i] = 1; changed = true; } }
+      else if (c1 === half && c0 < half) { for (const i of line) if (g[i] < 0) { g[i] = 0; changed = true; } }
+      for (let k = 0; k + 2 < n; k++) {
+        const a = g[line[k]], b = g[line[k + 1]], c = g[line[k + 2]];
+        if (a >= 0 && a === b && b === c) return false;
+        if (a < 0 && b >= 0 && b === c) { g[line[k]] = 1 - b; changed = true; }
+        else if (b < 0 && a >= 0 && a === c) { g[line[k + 1]] = 1 - a; changed = true; }
+        else if (c < 0 && a >= 0 && a === b) { g[line[k + 2]] = 1 - a; changed = true; }
+      }
+    }
+  }
+  for (const set of [L.slice(0, n), L.slice(n)]) {
+    const seen = new Set();
+    for (const line of set) {
+      if (line.some(i => g[i] < 0)) continue;
+      const key = line.map(i => g[i]).join('');
+      if (seen.has(key)) return false;
+      seen.add(key);
+    }
+  }
+  return true;
+}
+// Counts solutions up to `limit`; with `rng` it branches randomly, to make fresh grids.
+function solve(start, n, limit = 2, rng = null) {
+  const L = linesOf(n), sols = [];
+  let nodes = 0;
+  function go(g) {
+    if (sols.length >= limit || ++nodes > 200000) return;
+    if (!propagate(g, n, L)) return;
+    const i = g.indexOf(-1);
+    if (i < 0) { sols.push(g); return; }
+    const first = rng && rng() < 0.5 ? 1 : 0;
+    for (const v of [first, 1 - first]) { const h = g.slice(); h[i] = v; go(h); }
+  }
+  go(Int8Array.from(start));
+  return { sols, over: nodes > 200000 };
+}
+// A random full grid, then cells emptied one at a time while the answer stays unique.
+function generate(n, seed, extra = 0) {
+  const rng = mulberry32(seed);
+  const full = solve(new Int8Array(n * n).fill(-1), n, 1, rng).sols[0];
+  const g = Int8Array.from(full);
+  const order = [...Array(n * n).keys()];
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  for (const i of order) {
+    const v = g[i]; g[i] = -1;
+    const r = solve(g, n, 2);
+    if (r.sols.length !== 1 || r.over) g[i] = v;
+  }
+  // Easier boards hand back a few cells.
+  const empties = order.filter(i => g[i] < 0);
+  for (let k = 0; k < extra && k < empties.length; k++) g[empties[k]] = full[empties[k]];
+  return { n, sol: full, givens: g };
+}
+
+// ─────────────────────────────────────────────────
+//  DAILY (changes at local midnight)
+// ─────────────────────────────────────────────────
+const _now = new Date();
+const localDay = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+const DAY_N = localDay(_now) - Date.UTC(2026, 11, 5) / 86400000;   // #1 on 6 Dec 2026
+const KINDS = {
+  daily:  { n: 6,  extra: 0, label: 'Daily' },
+  easy:   { n: 6,  extra: 4, label: 'Practice · small' },
+  medium: { n: 8,  extra: 2, label: 'Practice · medium' },
+  hard:   { n: 10, extra: 0, label: 'Practice · large' },
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE + AUDIO
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let stats = load('halves-stats', { played: 0, streak: 0, maxStreak: 0, lastDay: null, best: null });
+
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 294 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  a:      () => tone(523, 0.07, { type: 'sine', vol: 0.05 }),
+  b:      () => tone(349, 0.07, { type: 'sine', vol: 0.05 }),
+  clear:  () => tone(240, 0.05, { type: 'sine', vol: 0.03, to: 180 }),
+  line:   k => tone(note(k + 5), 0.16, { type: 'triangle', vol: 0.05 }),
+  clash:  () => tone(150, 0.16, { type: 'sawtooth', vol: 0.035, to: 110 }),
+  locked: () => tone(140, 0.06, { type: 'square', vol: 0.03 }),
+  win:    () => [0, 2, 4, 5, 7, 9].forEach((k, i) => tone(note(k + 5), 0.38, { type: 'sine', vol: 0.07, delay: i * 0.08 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const AMBER = '#E0B748', INDIGO = '#7B7EF5';
+let state = 'menu';   // menu | playing | paused | won
+let B = null;
+let cursor = null;
+
+function startBoard(kind) {
+  const K = KINDS[kind], daily = kind === 'daily';
+  const seed = daily ? (DAY_N * 2654435761 + 7717) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+  const P = generate(K.n, seed, K.extra);
+  B = { ...P, kind, daily, cells: Int8Array.from(P.givens), undo: [], elapsed: 0, wonT: 0, pop: new Float32Array(K.n * K.n), lineOk: [], L: linesOf(K.n) };
+  if (daily) {
+    const saved = load('halves-daily', null);
+    if (saved && saved.day === DAY_N && saved.cells && saved.cells.length === K.n * K.n) {
+      B.cells = Int8Array.from(saved.cells); B.elapsed = saved.elapsed; B.alreadyDone = saved.done;
+    }
+  }
+  cursor = null;
+  check(true);
+  if (B.alreadyDone) { state = 'won'; B.wonT = 5; showWon(); return; }
+  state = 'playing';
+  document.body.classList.add('playing');
+  document.getElementById('new-btn').style.display = daily ? 'none' : '';
+  hideCard();
+}
+function saveDaily(done = false) {
+  if (!B || !B.daily) return;
+  if (!done && (state === 'won' || B.alreadyDone)) return;
+  save('halves-daily', { day: DAY_N, cells: Array.from(B.cells), elapsed: B.elapsed, done });
+}
+
+// Finds broken rules so they can be drawn, and wins when the grid is full and clean.
+function check(quiet = false) {
+  const n = B.n, half = n / 2, g = B.cells;
+  const bad = new Uint8Array(n * n), over = [], done = [];
+  B.L.forEach((line, k) => {
+    let c0 = 0, c1 = 0;
+    for (const i of line) { if (g[i] === 0) c0++; else if (g[i] === 1) c1++; }
+    over[k] = c0 > half || c1 > half;
+    done[k] = c0 === half && c1 === half;
+    for (let j = 0; j + 2 < n; j++) {
+      const a = g[line[j]];
+      if (a >= 0 && a === g[line[j + 1]] && a === g[line[j + 2]]) bad[line[j]] = bad[line[j + 1]] = bad[line[j + 2]] = 1;
+    }
+  });
+  // Twin rows and twin columns.
+  const twin = new Array(2 * n).fill(false);
+  for (const [s, e] of [[0, n], [n, 2 * n]]) for (let a = s; a < e; a++) for (let b = a + 1; b < e; b++) {
+    if (done[a] && done[b] && B.L[a].every((i, j) => g[i] === g[B.L[b][j]])) twin[a] = twin[b] = true;
+  }
+  const ok = done.map((d, k) => d && !twin[k] && !B.L[k].some(i => bad[i]));
+  const newBad = !quiet && (bad.some((v, i) => v && !(B.bad && B.bad[i])) || twin.some((v, k) => v && !(B.twin && B.twin[k])));
+  const newOk = !quiet && ok.filter((v, k) => v && !B.lineOk[k]).length;
+  B.bad = bad; B.over = over; B.twin = twin; B.lineOk = ok;
+  if (newBad) sfx.clash();
+  else if (newOk) sfx.line(ok.filter(Boolean).length);
+  if (!quiet && state === 'playing' && ok.every(Boolean)) win();
+}
+
+function setCell(i, v) {
+  if (state !== 'playing') return;
+  if (B.givens[i] >= 0) { sfx.locked(); B.pop[i] = 0.5; return; }
+  if (B.cells[i] === v) return;
+  B.undo.push(B.cells.slice());
+  if (B.undo.length > 400) B.undo.shift();
+  B.cells[i] = v; B.pop[i] = 1;
+  (v === 0 ? sfx.a : v === 1 ? sfx.b : sfx.clear)();
+  check(); saveDaily(false);
+}
+// Forward: empty → amber → indigo → empty. Backward runs the other way.
+const NEXT = { '-1': 0, 0: 1, 1: -1 }, PREV = { '-1': 1, 1: 0, 0: -1 };
+const cycle = (i, dir = 1) => setCell(i, (dir > 0 ? NEXT : PREV)[B.cells[i]]);
+function undo() {
+  if (state !== 'playing' || !B.undo.length) return;
+  B.cells = B.undo.pop(); sfx.clear(); check(true); saveDaily(false);
+}
+function clearAll() {
+  if (state !== 'playing') return;
+  if (B.cells.every((v, i) => v === B.givens[i])) return;
+  B.undo.push(B.cells.slice()); B.cells = Int8Array.from(B.givens); sfx.clear(); check(true); saveDaily(false);
+}
+function win() {
+  state = 'won';
+  B.wonT = 0;
+  sfx.win();
+  if (B.daily) {
+    saveDaily(true);
+    stats.played++;
+    stats.streak = stats.lastDay === DAY_N - 1 ? stats.streak + 1 : 1;
+    stats.lastDay = DAY_N;
+    stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+    B.fastest = stats.best === null || B.elapsed < stats.best;
+    if (B.fastest) stats.best = B.elapsed;
+    save('halves-stats', stats);
+  }
+  setTimeout(showWon, 1400);
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+// Room on the right and below for each line's tally.
+function layout() {
+  const n = B.n, top = 104, bottom = 86;
+  const cs = Math.floor(Math.min((W - 28) / (n + 0.9), (H - top - bottom) / (n + 0.9), 66));
+  const gw = cs * n, pad = cs * 0.9;
+  return { cs, x0: Math.round((W - gw - pad) / 2 + 4), y0: Math.round(top + (H - top - bottom - gw - pad) / 2 + 4) };
+}
+function update(dt) {
+  if (!B) return;
+  if (state === 'playing') B.elapsed += dt;
+  if (state === 'won') B.wonT += dt;
+  for (let i = 0; i < B.pop.length; i++) if (B.pop[i] > 0) B.pop[i] = Math.max(0, B.pop[i] - dt * 6);
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!B) return;
+  const { cs, x0, y0 } = layout(), n = B.n, g = B.cells;
+  const wave = state === 'won' ? B.wonT * 9 : -99;
+
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  rr(x0 - 6, y0 - 6, cs * n + 12, cs * n + 12, 14); ctx.fill();
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n, y = (i / n) | 0, px = x0 + x * cs, py = y0 + y * cs;
+    const given = B.givens[i] >= 0;
+    const glow = Math.max(0, 1 - Math.abs(wave - (x + y)) / 2);
+    ctx.fillStyle = glow > 0 ? `rgba(255,255,255,${0.05 + 0.15 * glow})` : given ? 'rgba(255,255,255,0.075)' : 'rgba(255,255,255,0.035)';
+    rr(px + 2, py + 2, cs - 4, cs - 4, Math.max(4, cs * 0.14)); ctx.fill();
+    if (B.bad[i]) { ctx.strokeStyle = '#E05A4F'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (g[i] >= 0) drawPiece(px + cs / 2, py + cs / 2, cs * (1 + 0.18 * Math.sin(B.pop[i] * Math.PI)), g[i], given);
+  }
+  // Twin rows/columns get a red bracket.
+  for (let k = 0; k < 2 * n; k++) {
+    if (!B.twin[k]) continue;
+    ctx.strokeStyle = '#E05A4F'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    if (k < n) { rr(x0 + 1, y0 + k * cs + 1, cs * n - 2, cs - 2, 8); } else { rr(x0 + (k - n) * cs + 1, y0 + 1, cs - 2, cs * n - 2, 8); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  // Tallies: amber over indigo, right of each row and under each column.
+  const f = Math.max(9, Math.round(cs * 0.2));
+  ctx.font = `700 ${f}px "Space Grotesk", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let k = 0; k < 2 * n; k++) {
+    let c0 = 0, c1 = 0;
+    for (const i of B.L[k]) { if (g[i] === 0) c0++; else if (g[i] === 1) c1++; }
+    const tx = k < n ? x0 + cs * n + cs * 0.42 : x0 + (k - n) * cs + cs / 2;
+    const ty = k < n ? y0 + k * cs + cs / 2 : y0 + cs * n + cs * 0.42;
+    if (B.lineOk[k]) { ctx.fillStyle = '#7BC47F'; ctx.fillText('✓', tx, ty); continue; }
+    const dx = k < n ? 0 : f * 0.75, dy = k < n ? f * 0.62 : 0;
+    ctx.fillStyle = c0 > n / 2 ? '#E05A4F' : AMBER; ctx.fillText(String(n / 2 - c0), tx - dx, ty - dy);
+    ctx.fillStyle = c1 > n / 2 ? '#E05A4F' : INDIGO; ctx.fillText(String(n / 2 - c1), tx + dx, ty + dy);
+  }
+  ctx.textBaseline = 'alphabetic';
+
+  if (cursor !== null && state === 'playing') {
+    ctx.strokeStyle = 'rgba(249,250,251,0.9)'; ctx.lineWidth = 2;
+    rr(x0 + (cursor % n) * cs + 3, y0 + ((cursor / n) | 0) * cs + 3, cs - 6, cs - 6, 6); ctx.stroke();
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 22px "Fraunces", Georgia, serif';
+  ctx.fillText(B.daily ? `Halves #${DAY_N}` : KINDS[B.kind].label, W / 2, 46);
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.9)';
+  const filled = g.filter(v => v >= 0).length;
+  ctx.fillText(`${filled} / ${n * n} filled · ${fmtTime(B.elapsed)}`, W / 2, 68);
+  if (state === 'playing' && B.cells.every((v, i) => v === B.givens[i])) {
+    ctx.fillStyle = '#E8C25A';
+    ctx.fillText('Tap: amber, indigo, empty · numbers show how many of each a line still needs', W / 2, 88);
+  } else if (state === 'playing' && (B.bad.some(Boolean) || B.twin.some(Boolean))) {
+    ctx.fillStyle = '#E8806E';
+    ctx.fillText(B.twin.some(Boolean) ? 'Two lines are identical: no twins allowed' : 'Three of a kind in a row', W / 2, 88);
+  }
+}
+// Amber is a filled disc, indigo a thick ring: told apart by shape as well as colour.
+function drawPiece(cx, cy, cs, v, given) {
+  const r = cs * 0.3;
+  ctx.save(); ctx.translate(cx, cy);
+  if (v === 0) {
+    ctx.fillStyle = AMBER; ctx.shadowColor = 'rgba(224,183,72,0.5)'; ctx.shadowBlur = given ? 0 : cs * 0.15;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.strokeStyle = INDIGO; ctx.lineWidth = r * 0.55; ctx.shadowColor = 'rgba(123,126,245,0.5)'; ctx.shadowBlur = given ? 0 : cs * 0.15;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  if (given) { ctx.fillStyle = 'rgba(26,26,46,0.55)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+function fmtTime(s) { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run(); }));
+  overlay.classList.remove('hidden');
+}
+function showMenu() {
+  state = 'menu';
+  document.body.classList.remove('playing');
+  if (!B || B.kind !== 'demo') {
+    const P = generate(6, 99);
+    B = { ...P, kind: 'demo', daily: false, cells: Int8Array.from(P.sol), undo: [], elapsed: 0, wonT: 0, pop: new Float32Array(36), lineOk: [], L: linesOf(6) };
+    check(true);
+  }
+  const saved = load('halves-daily', null);
+  const doneToday = saved && saved.day === DAY_N && saved.done;
+  const inProgress = saved && saved.day === DAY_N && !saved.done && saved.elapsed > 0;
+  showCard(`
+    <h1>Hal<em>ves</em></h1>
+    <p class="sub">Fill every cell amber or indigo. Each row and column is half and half, three of a kind never sit in a row, and no two rows or columns are the same. Each board has exactly one answer.</p>
+    <div class="modes">
+      <button class="mode daily" data-k="daily"><span><b>Daily #${DAY_N}</b><small>Same board for everyone today · 6×6</small></span><span>${doneToday ? `done · ${fmtTime(saved.elapsed)}` : inProgress ? 'continue' : 'play'}</span></button>
+      <button class="mode" data-k="easy"><span><b>Practice · small</b><small>6×6, a few extra clues</small></span><span>→</span></button>
+      <button class="mode" data-k="medium"><span><b>Practice · medium</b><small>8×8</small></span><span>→</span></button>
+      <button class="mode" data-k="hard"><span><b>Practice · large</b><small>10×10</small></span><span>→</span></button>
+    </div>
+    ${stats.played ? `<div class="lines"><div><span>Dailies solved</span><span>${stats.played}</span></div><div><span>Fastest</span><span>${fmtTime(stats.best)}</span></div><div><span>Streak</span><span>${stats.streak} (best ${stats.maxStreak})</span></div></div>` : ''}
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startBoard(el.dataset.k); }));
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Tap cycles amber → indigo → empty (right-click goes back) · Keys: arrows, 1 amber, 2 indigo, Space cycles, Backspace clears · Undo: U · Pause: P</p>`);
+}
+function showWon() {
+  if (state !== 'won') return;
+  const shareTxt = `Halves #${DAY_N} · ${B.n}×${B.n}\n🟡🟣 balanced in ${fmtTime(B.elapsed)}`;
+  const buttons = B.daily
+    ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'Practice', ghost: true, run: () => startBoard('medium') }, { label: 'Menu', ghost: true, run: showMenu }]
+    : [{ label: 'New board', run: () => startBoard(B.kind) }, { label: 'Menu', ghost: true, run: showMenu }];
+  showCard(`
+    ${B.fastest && stats.played > 1 ? '<div class="new">FASTEST YET</div>' : ''}
+    <h1>${B.daily ? `Daily #${DAY_N}` : 'Balanced'}</h1>
+    <div class="big">${fmtTime(B.elapsed)}</div>
+    <p class="sub">every line half and half</p>
+    ${B.daily ? `<div class="lines"><div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next board</span><span id="countdown">${countdown()}</span></div></div>` : ''}
+  `, buttons);
+}
+function countdown() {
+  const d = new Date(), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), s = Math.floor((next - d) / 1000);
+  return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
+}
+function share(text) {
+  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
+  else navigator.clipboard?.writeText(text).then(done, () => {});
+}
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused'; saveDaily(false);
+  showCard(`<h1>Paused</h1><p class="sub">${fmtTime(B.elapsed)}</p>`, [
+    { label: 'Resume', run: resume }, { label: 'Menu', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function cellAt(px, py) {
+  const { cs, x0, y0 } = layout(), x = Math.floor((px - x0) / cs), y = Math.floor((py - y0) / cs);
+  return x < 0 || y < 0 || x >= B.n || y >= B.n ? -1 : y * B.n + x;
+}
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'playing') return;
+  const i = cellAt(e.clientX, e.clientY);
+  if (i < 0) return;
+  cursor = null;
+  cycle(i, e.button === 2 ? -1 : 1);
+});
+document.getElementById('undo-btn').addEventListener('click', e => { e.currentTarget.blur(); undo(); });
+document.getElementById('clear-btn').addEventListener('click', e => { e.currentTarget.blur(); clearAll(); });
+document.getElementById('new-btn').addEventListener('click', e => { e.currentTarget.blur(); if (B && !B.daily && state === 'playing') startBoard(B.kind); });
+document.getElementById('menu-btn').addEventListener('click', e => { e.currentTarget.blur(); saveDaily(false); showMenu(); });
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (state !== 'playing') return;
+  const n = B.n;
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+  if (mv) {
+    e.preventDefault();
+    if (cursor === null) { cursor = B.givens.indexOf(-1); return; }
+    const x = Math.max(0, Math.min(n - 1, cursor % n + mv[0])), y = Math.max(0, Math.min(n - 1, ((cursor / n) | 0) + mv[1]));
+    cursor = y * n + x; return;
+  }
+  if (e.code === 'KeyU' || e.code === 'KeyZ') { e.preventDefault(); undo(); return; }
+  if (cursor === null) return;
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); cycle(cursor); }
+  else if (e.code === 'Digit1' || e.code === 'KeyA') setCell(cursor, 0);
+  else if (e.code === 'Digit2' || e.code === 'KeyB') setCell(cursor, 1);
+  else if (e.code === 'Backspace' || e.code === 'Delete' || e.code === 'Digit0') setCell(cursor, -1);
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('pagehide', () => saveDaily(false));
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000, dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  try {
+    update(dt); draw();
+    const cd = document.getElementById('countdown');
+    if (cd && Math.floor(t) !== Math.floor(t - dt)) cd.textContent = countdown();
+  } catch (err) { console.error(err); }
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

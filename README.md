@@ -16,6 +16,9 @@ Small browser games, each a self-contained single HTML file with a shared dark t
 | **Gravity Flip** | `gravity-flip/` | One-screen platformer: gravity turns over on a countdown ring, spikes stand up on the side you're falling toward; 8 rooms, a gem in most |
 | **Ricochet** | `ricochet/` | Daily slide puzzle: the puck only stops at blocks and edges, stop it on the ring; par is the fewest moves, one route per board, practice boards too |
 | **Flash Path** | `flash-path/` | Memory puzzle: a route lights up for two seconds, then trace it from the dot to the ring; turns, red decoys and bigger grids each round |
+| **Beacons** | `beacons/` | Daily logic grid: light one beacon in every row, column and coloured region, with no two touching; one answer per board, plus 6×6, 7×7 and 9×9 practice |
+| **Halves** | `halves/` | Daily logic grid: fill amber and indigo so every line is half and half, no three alike in a row and no twin lines; 6×6 daily, practice up to 10×10 |
+| **Alibi** | `alibi/` | Daily deduction: 16 suspects each make one statement, the innocent tell the truth and the guilty lie; find exactly who is guilty |
 | **Bounce** | `bounce/` | Bouncy-ball platformer: 10 levels of springs, spikes, thorns and crumbling blocks; collect every gem to open the portal |
 | **Sudoku** | `sudoku/` | Generated puzzles (easy / medium / hard) with a unique solution, notes, hints and undo |
 | **Spot Kick** | `spot-kick/` | Penalty shootout vs the CPU: swipe to shoot (bend it to curl), tap to dive |

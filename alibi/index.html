@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Alibi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+      --inno: #7BC47F; --guilt: #E05A4F;
+    }
+    html, body { min-height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+      padding: 0 10px calc(84px + env(safe-area-inset-bottom, 0px));
+    }
+    body.locked { overflow: hidden; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+
+    #game { max-width: 620px; margin: 0 auto; padding-top: 30px; display: none; }
+    body.playing #game, body.won #game { display: block; }
+    .head { text-align: center; margin-bottom: 14px; }
+    .head h2 { font-family: 'Fraunces', Georgia, serif; font-size: 1.4rem; }
+    .head p { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
+    .head p b { color: var(--text); }
+    .head .warn { color: #E8806E; }
+    .head .tip { color: #E8C25A; }
+    #board { display: grid; gap: 6px; }
+    .lab { color: rgba(156,163,175,0.7); font-size: 0.7rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .lab.on { color: var(--text); }
+    .sus {
+      position: relative; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 7px 7px 8px; min-height: 104px; display: flex; flex-direction: column; gap: 5px;
+      transition: border-color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+    }
+    .sus:hover { border-color: rgba(255,255,255,0.22); }
+    .sus.ref { box-shadow: 0 0 0 2px rgba(232,194,90,0.85); }
+    .sus.focus { border-color: rgba(255,255,255,0.5); }
+    .sus.v1 { background: rgba(123,196,127,0.12); border-color: rgba(123,196,127,0.6); }
+    .sus.v2 { background: rgba(224,90,79,0.14); border-color: rgba(224,90,79,0.65); }
+    .sus.off { box-shadow: 0 0 0 2px #E05A4F; }
+    .sus.pop { transform: scale(1.04); }
+    .who { display: flex; align-items: center; gap: 6px; }
+    .av { width: 22px; height: 22px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 0.66rem; font-weight: 700; color: #1A1A2E; }
+    .nm { font-weight: 700; font-size: 0.82rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .tag { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.06em; padding: 2px 5px; border-radius: 6px; }
+    .v1 .tag { background: rgba(123,196,127,0.25); color: var(--inno); }
+    .v2 .tag { background: rgba(224,90,79,0.28); color: #FF9C93; }
+    .say { font-size: 0.72rem; line-height: 1.28; color: rgba(249,250,251,0.88); }
+    .say::before { content: '“'; color: var(--muted); }
+    .say::after { content: '”'; color: var(--muted); }
+    .bang { position: absolute; top: -7px; right: -6px; background: #E05A4F; color: #fff; font-size: 0.62rem; font-weight: 700; border-radius: 8px; padding: 1px 5px; }
+    @media (max-width: 420px) { .say { font-size: 0.66rem; } .nm { font-size: 0.74rem; } .av { display: none; } .sus { min-height: 96px; padding: 6px; } }
+
+    #tools {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(16px, env(safe-area-inset-bottom, 0px));
+      display: none; gap: 8px; z-index: 5; align-items: center;
+    }
+    body.playing #tools { display: flex; }
+    .tool {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: rgba(26,26,46,0.92); border-radius: 14px; padding: 10px 16px; font-size: 0.85rem; font-weight: 600;
+    }
+    .tool:hover { color: var(--text); }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.6); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--guilt); border-radius: 50%; filter: blur(80px); opacity: 0.2; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: #FF9C93; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(255,156,147,0.6); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.78rem; }
+    .mode.daily { border-color: rgba(255,156,147,0.4); background: rgba(224,90,79,0.08); }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: #D9564B;
+      color: var(--text); font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .rule { display: flex; gap: 0.5rem; justify-content: center; margin: -0.4rem 0 1.1rem; font-size: 0.78rem; }
+    .rule span { padding: 3px 8px; border-radius: 8px; }
+    .rule .i { background: rgba(123,196,127,0.18); color: var(--inno); }
+    .rule .g { background: rgba(224,90,79,0.2); color: #FF9C93; }
+  </style>
+</head>
+<body class="locked">
+<a class="back" href="../index.html">← arcade</a>
+<div id="game">
+  <div class="head"><h2 id="title"></h2><p id="status"></p></div>
+  <div id="board"></div>
+</div>
+<div id="tools">
+  <button class="tool" id="undo-btn" title="Undo (U or Z)">↶ Undo</button>
+  <button class="tool" id="clear-btn">Clear</button>
+  <button class="tool" id="new-btn">New case</button>
+  <button class="tool" id="menu-btn">Menu</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  CASE
+//  Every suspect makes one statement. The innocent tell the truth, the guilty
+//  lie, and you know how many are guilty. Only one set of verdicts fits.
+//  Each statement boils down to "how many of these people are guilty", so a
+//  board is checked by trying every possible set of guilty people.
+// ─────────────────────────────────────────────────
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const pc = m => { let c = 0; while (m) { m &= m - 1; c++; } return c; };
+const COLS = 'ABCDE';
+// mode eq: exactly k of `mask` guilty · any: at least one · even: both or neither (same side).
+function holds(st, guilt) {
+  const k = pc(guilt & st.mask);
+  return st.mode === 'eq' ? k === st.k : st.mode === 'any' ? k > 0 : k % 2 === 0;
+}
+function makeStatement(s, R, C, rng, names) {
+  const x = s % C, y = (s / C) | 0, n = R * C;
+  const bit = i => 1 << i;
+  const other = () => { let o; do o = Math.floor(rng() * n); while (o === s); return o; };
+  const roll = rng() * 11;
+  if (roll < 3) {
+    let m = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if ((dx || dy) && nx >= 0 && ny >= 0 && nx < C && ny < R) m |= bit(ny * C + nx); }
+    const k = Math.floor(rng() * 3);
+    return { mode: 'eq', k, mask: m, text: k === 0 ? 'None of my neighbours are guilty.' : k === 1 ? 'Exactly one of my neighbours is guilty.' : `Exactly ${k} of my neighbours are guilty.` };
+  }
+  if (roll < 4.5) {
+    const r = Math.floor(rng() * R); let m = 0; for (let c = 0; c < C; c++) m |= bit(r * C + c);
+    const k = Math.floor(rng() * 3);
+    return { mode: 'eq', k, mask: m, row: r, text: k === 0 ? `Nobody in row ${r + 1} is guilty.` : k === 1 ? `Exactly one person in row ${r + 1} is guilty.` : `Exactly ${k} people in row ${r + 1} are guilty.` };
+  }
+  if (roll < 6) {
+    const c = Math.floor(rng() * C); let m = 0; for (let r = 0; r < R; r++) m |= bit(r * C + c);
+    const k = Math.floor(rng() * 3);
+    return { mode: 'eq', k, mask: m, col: c, text: k === 0 ? `Nobody in column ${COLS[c]} is guilty.` : k === 1 ? `Exactly one person in column ${COLS[c]} is guilty.` : `Exactly ${k} people in column ${COLS[c]} are guilty.` };
+  }
+  if (roll < 8) {
+    const dirs = [['above me', 0, -1], ['below me', 0, 1], ['to my left', -1, 0], ['to my right', 1, 0]]
+      .filter(([, dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < C && ny < R; });
+    const [word, dx, dy] = dirs[Math.floor(rng() * dirs.length)];
+    let m = 0;
+    for (let nx = x + dx, ny = y + dy; nx >= 0 && ny >= 0 && nx < C && ny < R; nx += dx, ny += dy) m |= bit(ny * C + nx);
+    return rng() < 0.5
+      ? { mode: 'any', mask: m, text: `Someone ${word} is guilty.` }
+      : { mode: 'eq', k: 0, mask: m, text: `Everyone ${word} is innocent.` };
+  }
+  if (roll < 9) { const a = other(); let b; do b = other(); while (b === a); return { mode: 'even', mask: bit(a) | bit(b), text: `${names[a]} and ${names[b]} are on the same side.` }; }
+  if (roll < 10) { const a = other(); let b; do b = other(); while (b === a); return { mode: 'eq', k: 1, mask: bit(a) | bit(b), text: `Exactly one of ${names[a]} and ${names[b]} is guilty.` }; }
+  if (roll < 10.4) {
+    let m = 0; [0, C - 1, (R - 1) * C, R * C - 1].forEach(i => { m |= bit(i); });
+    const k = Math.floor(rng() * 3);
+    return { mode: 'eq', k, mask: m, text: k === 1 ? 'Exactly one of the four corners is guilty.' : `Exactly ${k} of the four corners are guilty.` };
+  }
+  const a = other(), v = rng() < 0.5;
+  return { mode: 'eq', k: v ? 1 : 0, mask: bit(a), text: `${names[a]} is ${v ? 'guilty' : 'innocent'}.` };
+}
+// Every set of G guilty people that fits all statements (stops at `limit`).
+function consistent(stmts, n, G, limit = 2) {
+  const out = [];
+  let m = (1 << G) - 1;
+  const end = 1 << n;
+  while (m < end) {
+    let ok = true;
+    for (let s = 0; s < n && ok; s++) if (holds(stmts[s], m) === !!(m & (1 << s))) ok = false;
+    if (ok) { out.push(m); if (out.length >= limit) break; }
+    const c = m & -m, r = m + c; m = (((r ^ m) >>> 2) / c) | r;   // next set of the same size
+  }
+  return out;
+}
+const NAMES = 'Ada Ben Cleo Dev Eli Fay Gus Hana Ivo Jun Kai Lia Max Nia Oto Pia Quin Rae Sol Tess Uma Vic Wes Yara Zed Bo Iris Remy'.split(' ');
+function generate(R, C, G, seed) {
+  const rng = mulberry32(seed), n = R * C;
+  const pool = NAMES.slice();
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const names = pool.slice(0, n);
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const idx = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    let guilt = 0; for (let k = 0; k < G; k++) guilt |= 1 << idx[k];
+    const fits = (s, st, g) => holds(st, g) === !(g & (1 << s));
+    const stmts = [];
+    for (let s = 0; s < n; s++) { let st; do st = makeStatement(s, R, C, rng, names); while (!fits(s, st, guilt)); stmts.push(st); }
+    // Swap statements until no other set of guilty people fits.
+    for (let fix = 0; fix < 120; fix++) {
+      const alt = consistent(stmts, n, G).find(m => m !== guilt);
+      if (alt === undefined) return { R, C, G, n, guilt, stmts, names };
+      const s = Math.floor(rng() * n);
+      for (let tries = 0; tries < 40; tries++) {
+        const st = makeStatement(s, R, C, rng, names);
+        if (fits(s, st, guilt) && !fits(s, st, alt)) { stmts[s] = st; break; }
+      }
+    }
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────────
+//  DAILY (changes at local midnight)
+// ─────────────────────────────────────────────────
+const _now = new Date();
+const localDay = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+const DAY_N = localDay(_now) - Date.UTC(2026, 11, 5) / 86400000;   // #1 on 6 Dec 2026
+const KINDS = {
+  daily:  { R: 4, C: 4, G: 5, label: 'Daily' },
+  easy:   { R: 3, C: 4, G: 4, label: 'Practice · small' },
+  medium: { R: 4, C: 4, G: 5, label: 'Practice · medium' },
+  hard:   { R: 5, C: 4, G: 6, label: 'Practice · large' },
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE + AUDIO
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let stats = load('alibi-stats', { played: 0, clean: 0, streak: 0, maxStreak: 0, lastDay: null, best: null });
+
+let AC = null, muted = false;
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  inno:  () => tone(587, 0.09, { type: 'sine', vol: 0.05 }),
+  guilt: () => tone(220, 0.1, { type: 'triangle', vol: 0.06 }),
+  clear: () => tone(300, 0.05, { type: 'sine', vol: 0.03, to: 220 }),
+  off:   () => tone(150, 0.16, { type: 'sawtooth', vol: 0.035, to: 110 }),
+  wrong: () => { tone(200, 0.2, { type: 'sawtooth', vol: 0.04, to: 120 }); tone(160, 0.25, { type: 'sawtooth', vol: 0.03, to: 90, delay: 0.12 }); },
+  win:   () => [0, 4, 7, 12, 16].forEach((k, i) => tone(392 * Math.pow(2, k / 12), 0.34, { type: 'sine', vol: 0.07, delay: i * 0.08 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const AV_COLS = ['#E8806E', '#E0B748', '#7BC47F', '#8B8EF7', '#E39AC0', '#5EC8E5', '#B79AE8', '#C9D16A'];
+let state = 'menu';   // menu | playing | paused | won
+let B = null;
+let focus = -1;
+let timer = null;
+
+function startCase(kind) {
+  const K = KINDS[kind], daily = kind === 'daily';
+  const seed = daily ? (DAY_N * 2654435761 + 9091) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+  let P = generate(K.R, K.C, K.G, seed);
+  for (let s = 1; !P; s++) P = generate(K.R, K.C, K.G, seed + s);
+  B = { ...P, kind, daily, v: new Uint8Array(P.n), undo: [], elapsed: 0, wrong: 0, note: '' };
+  if (daily) {
+    const saved = load('alibi-daily', null);
+    if (saved && saved.day === DAY_N && saved.v && saved.v.length === P.n) {
+      B.v = Uint8Array.from(saved.v); B.elapsed = saved.elapsed; B.wrong = saved.wrong || 0; B.alreadyDone = saved.done;
+    }
+  }
+  focus = -1;
+  buildBoard();
+  if (B.alreadyDone) { state = 'won'; document.body.className = 'won'; render(); showWon(); return; }
+  state = 'playing';
+  document.body.className = 'playing';
+  document.getElementById('new-btn').style.display = daily ? 'none' : '';
+  hideCard();
+  render();
+}
+function saveDaily(done = false) {
+  if (!B || !B.daily) return;
+  if (!done && (state === 'won' || B.alreadyDone)) return;
+  save('alibi-daily', { day: DAY_N, v: Array.from(B.v), elapsed: B.elapsed, wrong: B.wrong, done });
+}
+
+const boardEl = document.getElementById('board');
+function buildBoard() {
+  const { R, C } = B;
+  boardEl.style.gridTemplateColumns = `18px repeat(${C}, 1fr)`;
+  let html = '<div></div>';
+  for (let c = 0; c < C; c++) html += `<div class="lab" data-col="${c}">${COLS[c]}</div>`;
+  for (let r = 0; r < R; r++) {
+    html += `<div class="lab" data-row="${r}">${r + 1}</div>`;
+    for (let c = 0; c < C; c++) {
+      const s = r * C + c, nm = B.names[s];
+      html += `<button class="sus" data-s="${s}"><div class="who"><span class="av" style="background:${AV_COLS[s % AV_COLS.length]}">${nm[0]}</span><span class="nm">${nm}</span><span class="tag"></span></div><div class="say">${B.stmts[s].text}</div></button>`;
+    }
+  }
+  boardEl.innerHTML = html;
+  boardEl.querySelectorAll('.sus').forEach(el => {
+    const s = +el.dataset.s;
+    el.addEventListener('click', e => { ensureAudio(); setFocus(s); cycle(s, 1); });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); ensureAudio(); setFocus(s); cycle(s, -1); });
+    el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') setFocus(s); });
+  });
+}
+
+// What a marked suspect's statement says, once everyone it names has a verdict.
+function verdictClash(s) {
+  if (!B.v[s]) return false;
+  const st = B.stmts[s];
+  for (let i = 0; i < B.n; i++) if ((st.mask >> i) & 1 && !B.v[i]) return false;
+  let g = 0; for (let i = 0; i < B.n; i++) if (B.v[i] === 2) g |= 1 << i;
+  return holds(st, g) !== (B.v[s] === 1);
+}
+
+function render() {
+  const { n } = B;
+  const guilty = B.v.filter(x => x === 2).length, inno = B.v.filter(x => x === 1).length;
+  document.getElementById('title').textContent = B.daily ? `Alibi #${DAY_N}` : KINDS[B.kind].label;
+  let line = `<b>${B.G}</b> of ${n} are guilty · marked ${guilty} guilty, ${inno} innocent · ${fmtTime(B.elapsed)}`;
+  if (B.note) line += `<br><span class="warn">${B.note}</span>`;
+  else if (guilty > B.G) line += `<br><span class="warn">That's more guilty than there are</span>`;
+  else if (!guilty && !inno) line += `<br><span class="tip">Innocent people tell the truth, guilty people lie · tap a suspect to mark them</span>`;
+  document.getElementById('status').innerHTML = line;
+  const ref = focus >= 0 ? B.stmts[focus] : null;
+  boardEl.querySelectorAll('.sus').forEach(el => {
+    const s = +el.dataset.s, v = B.v[s];
+    el.classList.toggle('v1', v === 1); el.classList.toggle('v2', v === 2);
+    el.classList.toggle('focus', s === focus);
+    el.classList.toggle('ref', !!ref && ((ref.mask >> s) & 1) === 1);
+    el.querySelector('.tag').textContent = v === 1 ? 'INNOCENT' : v === 2 ? 'GUILTY' : '';
+    const clash = verdictClash(s);
+    let bang = el.querySelector('.bang');
+    if (clash && !bang) { bang = document.createElement('span'); bang.className = 'bang'; bang.textContent = "doesn't add up"; el.appendChild(bang); }
+    if (!clash && bang) bang.remove();
+  });
+  boardEl.querySelectorAll('.lab').forEach(el => {
+    el.classList.toggle('on', !!ref && ((el.dataset.row !== undefined && ref.row === +el.dataset.row) || (el.dataset.col !== undefined && ref.col === +el.dataset.col)));
+  });
+}
+function setFocus(s) { if (focus !== s) { focus = s; if (B) render(); } }
+
+function setVerdict(s, v) {
+  if (state !== 'playing' || B.v[s] === v) return;
+  const clashesBefore = countClashes();
+  B.undo.push(B.v.slice());
+  B.v[s] = v; B.note = '';
+  (v === 1 ? sfx.inno : v === 2 ? sfx.guilt : sfx.clear)();
+  const el = boardEl.querySelector(`[data-s="${s}"]`);
+  el.classList.add('pop'); setTimeout(() => el.classList.remove('pop'), 120);
+  if (countClashes() > clashesBefore) sfx.off();
+  judge();
+  saveDaily(false);
+  render();
+}
+const countClashes = () => { let k = 0; for (let s = 0; s < B.n; s++) if (verdictClash(s)) k++; return k; };
+const cycle = (s, dir) => setVerdict(s, (B.v[s] + (dir > 0 ? 1 : 2)) % 3);
+
+// Every suspect has a verdict and the guilty count is right: is it the answer?
+function judge() {
+  if (B.v.some(x => !x)) return;
+  let g = 0; for (let i = 0; i < B.n; i++) if (B.v[i] === 2) g |= 1 << i;
+  if (pc(g) !== B.G) return;
+  if (g === B.guilt) { win(); return; }
+  B.wrong++;
+  B.note = "Not quite: somebody's story doesn't hold up";
+  sfx.wrong();
+}
+function undo() {
+  if (state !== 'playing' || !B.undo.length) return;
+  B.v = B.undo.pop(); B.note = ''; sfx.clear(); saveDaily(false); render();
+}
+function clearAll() {
+  if (state !== 'playing' || !B.v.some(Boolean)) return;
+  B.undo.push(B.v.slice()); B.v = new Uint8Array(B.n); B.note = ''; sfx.clear(); saveDaily(false); render();
+}
+
+function win() {
+  state = 'won';
+  document.body.className = 'won';
+  sfx.win();
+  if (B.daily) {
+    saveDaily(true);
+    stats.played++;
+    if (!B.wrong) stats.clean++;
+    stats.streak = stats.lastDay === DAY_N - 1 ? stats.streak + 1 : 1;
+    stats.lastDay = DAY_N;
+    stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+    B.fastest = stats.best === null || B.elapsed < stats.best;
+    if (B.fastest) stats.best = B.elapsed;
+    save('alibi-stats', stats);
+  }
+  render();
+  setTimeout(showWon, 1100);
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); document.body.classList.remove('locked'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run(); }));
+  overlay.classList.remove('hidden');
+  document.body.classList.add('locked');
+}
+function showMenu() {
+  state = 'menu';
+  document.body.className = 'locked';
+  const saved = load('alibi-daily', null);
+  const doneToday = saved && saved.day === DAY_N && saved.done;
+  const inProgress = saved && saved.day === DAY_N && !saved.done && saved.v && saved.v.some(Boolean);
+  showCard(`
+    <h1>Ali<em>bi</em></h1>
+    <p class="sub">Every suspect gives one statement. Mark each of them innocent or guilty. You know how many are guilty, and only one set of verdicts fits every statement.</p>
+    <div class="rule"><span class="i">innocent: tells the truth</span><span class="g">guilty: lies</span></div>
+    <div class="modes">
+      <button class="mode daily" data-k="daily"><span><b>Daily #${DAY_N}</b><small>Same case for everyone today · 16 suspects</small></span><span>${doneToday ? `solved · ${fmtTime(saved.elapsed)}` : inProgress ? 'continue' : 'play'}</span></button>
+      <button class="mode" data-k="easy"><span><b>Practice · small</b><small>12 suspects, 4 guilty</small></span><span>→</span></button>
+      <button class="mode" data-k="medium"><span><b>Practice · medium</b><small>16 suspects, 5 guilty</small></span><span>→</span></button>
+      <button class="mode" data-k="hard"><span><b>Practice · large</b><small>20 suspects, 6 guilty</small></span><span>→</span></button>
+    </div>
+    ${stats.played ? `<div class="lines"><div><span>Cases solved</span><span>${stats.played}</span></div><div><span>With no wrong calls</span><span>${stats.clean}</span></div><div><span>Streak</span><span>${stats.streak} (best ${stats.maxStreak})</span></div></div>` : ''}
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startCase(el.dataset.k); }));
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Tap: innocent → guilty → unsure (right-click goes back) · Hover or tap someone to see who their statement is about · Keys: arrows, I innocent, G guilty, Space cycles · Undo: U · Pause: P</p>`);
+}
+function showWon() {
+  if (state !== 'won') return;
+  const shareTxt = `Alibi #${DAY_N}\n🕵️ solved in ${fmtTime(B.elapsed)}${B.wrong ? ` · ${B.wrong} wrong call${B.wrong > 1 ? 's' : ''}` : ' · no wrong calls'}`;
+  const buttons = B.daily
+    ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'See the board', ghost: true, run: () => hideCard() }, { label: 'Menu', ghost: true, run: showMenu }]
+    : [{ label: 'New case', run: () => startCase(B.kind) }, { label: 'See the board', ghost: true, run: () => hideCard() }, { label: 'Menu', ghost: true, run: showMenu }];
+  showCard(`
+    ${!B.wrong ? '<div class="new">NO WRONG CALLS</div>' : ''}
+    <h1>${B.daily ? `Case #${DAY_N}` : 'Case closed'}</h1>
+    <div class="big">${fmtTime(B.elapsed)}</div>
+    <p class="sub">${B.G} guilty, all named</p>
+    <div class="lines">
+      <div><span>Wrong calls</span><span>${B.wrong}</span></div>
+      ${B.daily ? `<div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next case</span><span id="countdown">${countdown()}</span></div>` : ''}
+    </div>
+  `, buttons);
+}
+function countdown() {
+  const d = new Date(), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), s = Math.floor((next - d) / 1000);
+  return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
+}
+function share(text) {
+  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
+  else navigator.clipboard?.writeText(text).then(done, () => {});
+}
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused'; saveDaily(false);
+  showCard(`<h1>Paused</h1><p class="sub">${fmtTime(B.elapsed)}</p>`, [
+    { label: 'Resume', run: resume }, { label: 'Menu', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+function fmtTime(s) { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+document.getElementById('undo-btn').addEventListener('click', e => { e.currentTarget.blur(); undo(); });
+document.getElementById('clear-btn').addEventListener('click', e => { e.currentTarget.blur(); clearAll(); });
+document.getElementById('new-btn').addEventListener('click', e => { e.currentTarget.blur(); if (B && !B.daily && state === 'playing') startCase(B.kind); });
+document.getElementById('menu-btn').addEventListener('click', e => { e.currentTarget.blur(); saveDaily(false); showMenu(); });
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (state !== 'playing') return;
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+  if (mv) {
+    e.preventDefault();
+    if (focus < 0) { setFocus(0); return; }
+    const x = Math.max(0, Math.min(B.C - 1, focus % B.C + mv[0])), y = Math.max(0, Math.min(B.R - 1, ((focus / B.C) | 0) + mv[1]));
+    setFocus(y * B.C + x);
+    boardEl.querySelector(`[data-s="${focus}"]`).scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (e.code === 'KeyU' || e.code === 'KeyZ') { e.preventDefault(); undo(); return; }
+  if (focus < 0) return;
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); cycle(focus, 1); }
+  else if (e.code === 'KeyI' || e.code === 'Digit1') setVerdict(focus, 1);
+  else if (e.code === 'KeyG' || e.code === 'Digit2') setVerdict(focus, 2);
+  else if (e.code === 'Backspace' || e.code === 'Delete' || e.code === 'Digit0') setVerdict(focus, 0);
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('pagehide', () => saveDaily(false));
+
+// The clock: a plain interval is enough for a page with no animation loop.
+let lastTick = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(1, (now - lastTick) / 1000);
+  lastTick = now;
+  if (state === 'playing' && B) {
+    const before = Math.floor(B.elapsed);
+    B.elapsed += dt;
+    if (Math.floor(B.elapsed) !== before) {
+      const st = document.getElementById('status'); if (st) render();
+    }
+  }
+  const cd = document.getElementById('countdown');
+  if (cd) cd.textContent = countdown();
+}, 250);
+showMenu();
+</script>
+</body>
+</html>
