@@ -698,7 +698,9 @@ async function start(place, n, fresh) {
     scatter(P, P.pieces.map((_, i) => i), mulberry32(seed ^ 0x9E3779B9));
     P.time = 0;
   }
+  // The picture on the box is showing when a puzzle opens; click it or press B to hide it.
   document.getElementById('box').src = img.src;
+  document.body.classList.add('box'); document.getElementById('box-btn').classList.add('on');
   edgesOnly = false; document.getElementById('edges-btn').classList.remove('on');
   hide();
   document.body.classList.add('playing');
