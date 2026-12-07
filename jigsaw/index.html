@@ -261,25 +261,31 @@ function cut(P) {
   return pieces;
 }
 
-// Loose pieces go in slots around the frame, nearest rings first.
+// Loose pieces go in an even band of slots on all four sides of the frame. The
+// table takes the screen's shape, so on a wide laptop screen the pieces spread to
+// the left and right and the frame fills as much of the screen as it can.
 function scatter(P, ids, rng) {
-  const { W, H, cw, ch } = P;
-  const sx = cw * 1.5, sy = ch * 1.5, gap = Math.min(cw, ch) * 0.9;
-  let R = gap + sx, slots = [];
-  for (;;) {
-    slots = [];
-    for (let y = -R; y + ch <= H + R; y += sy) for (let x = -R; x + cw <= W + R; x += sx) {
-      if (x + cw > -gap && x < W + gap && y + ch > -gap && y < H + gap) continue;
-      slots.push([x, y]);
+  const { W, H, cw, ch } = P, n = ids.length;
+  const A = Math.max(0.55, Math.min(2.8, (VW - 24) / Math.max(200, VH - 98)));
+  const sx = cw * 1.22, sy = ch * 1.22, gx = cw * 0.55, gy = ch * 0.55;
+  const slotsFor = TW => {
+    const mx = Math.max(gx + sx, (TW - W) / 2), my = Math.max(gy + sy, (TW / A - H) / 2);
+    const x0 = -mx, y0 = -my, spanX = W + 2 * mx - cw, spanY = H + 2 * my - ch;
+    const nx = Math.floor(spanX / sx) + 1, ny = Math.floor(spanY / sy) + 1, out = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const x = x0 + (nx > 1 ? i * spanX / (nx - 1) : 0), y = y0 + (ny > 1 ? j * spanY / (ny - 1) : 0);
+      if (x + cw > -gx && x < W + gx && y + ch > -gy && y < H + gy) continue;
+      out.push([x, y]);
     }
-    if (slots.length >= ids.length) break;
-    R += Math.max(sx, sy);
-  }
+    return out;
+  };
+  let TW = W, slots;
+  while ((slots = slotsFor(TW)).length < n) TW += cw * 0.25;
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
   ids.forEach((id, k) => {
     const p = P.pieces[id];
-    p.x = slots[k][0] + (rng() - 0.5) * cw * 0.3;
-    p.y = slots[k][1] + (rng() - 0.5) * ch * 0.3;
+    p.x = slots[k][0] + (rng() - 0.5) * cw * 0.12;
+    p.y = slots[k][1] + (rng() - 0.5) * ch * 0.12;
   });
 }
 
