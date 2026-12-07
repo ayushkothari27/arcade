@@ -135,21 +135,23 @@
 const BY_SA_4 = ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0'];
 const BY_SA_3 = ['CC BY-SA 3.0', 'https://creativecommons.org/licenses/by-sa/3.0'];
 const PLACES = [
-  { k: 'taj-mahal', name: 'Taj Mahal', where: 'Agra, India', by: 'Yann; edited by Jim Carter', lic: BY_SA_4, src: 'File:Taj_Mahal_(Edited).jpeg' },
-  { k: 'colosseum', name: 'Colosseum', where: 'Rome, Italy', by: 'FeaturedPics', lic: BY_SA_4, src: 'File:Colosseo_2020.jpg' },
-  { k: 'machu-picchu', name: 'Machu Picchu', where: 'Cusco Region, Peru', by: 'Draceane', lic: BY_SA_4, src: 'File:Machu_Picchu,_2023_(012).jpg' },
-  { k: 'sydney-opera-house', name: 'Sydney Opera House', where: 'Sydney, Australia', by: 'BAVhah', lic: BY_SA_4, src: 'File:Sydney_Opera_House_2026.jpg' },
-  { k: 'great-wall', name: 'Great Wall of China', where: 'Jinshanling, China', by: 'Severin.stalder', lic: BY_SA_3, src: 'File:The_Great_Wall_of_China_at_Jinshanling-edit.jpg' },
-  { k: 'neuschwanstein', name: 'Neuschwanstein Castle', where: 'Bavaria, Germany', by: 'AuHaidhausen', lic: ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0'], src: 'File:Schloss_Neuschwanstein_(45_mm).jpg' },
-  { k: 'petra', name: 'Petra', where: 'Ma’an, Jordan', by: 'Azurfrog', lic: BY_SA_3, src: 'File:Al_Deir_Petra.JPG' },
-  { k: 'golden-gate', name: 'Golden Gate Bridge', where: 'San Francisco, USA', by: 'Frank Schulenburg', lic: BY_SA_4, src: 'File:Golden_Gate_Bridge_as_seen_from_Battery_East.jpg' },
-  { k: 'mount-fuji', name: 'Mount Fuji', where: 'Honshu, Japan', by: 'Suicasmo', lic: BY_SA_4, src: 'File:View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg' },
-  { k: 'giza', name: 'Pyramids of Giza', where: 'Giza, Egypt', by: 'KennyOMG', lic: BY_SA_4, src: 'File:Pyramids_of_the_Giza_Necropolis.jpg' },
-  { k: 'angkor-wat', name: 'Angkor Wat', where: 'Siem Reap, Cambodia', by: 'Bjørn Christian Tørrissen', lic: BY_SA_4, src: 'File:Angkor_Wat.jpg' },
-  { k: 'moraine-lake', name: 'Moraine Lake', where: 'Banff, Canada', by: 'Gorgo', lic: ['Public domain', ''], src: 'File:Moraine_Lake_17092005.jpg' },
+  { k: 'taj-mahal', p: '1/1d/Taj_Mahal_%28Edited%29.jpeg', name: 'Taj Mahal', where: 'Agra, India', by: 'Yann; edited by Jim Carter', lic: BY_SA_4, src: 'File:Taj_Mahal_(Edited).jpeg' },
+  { k: 'colosseum', p: 'd/de/Colosseo_2020.jpg', name: 'Colosseum', where: 'Rome, Italy', by: 'FeaturedPics', lic: BY_SA_4, src: 'File:Colosseo_2020.jpg' },
+  { k: 'machu-picchu', p: 'b/bb/Machu_Picchu%2C_2023_%28012%29.jpg', name: 'Machu Picchu', where: 'Cusco Region, Peru', by: 'Draceane', lic: BY_SA_4, src: 'File:Machu_Picchu,_2023_(012).jpg' },
+  { k: 'sydney-opera-house', p: 'e/e1/Sydney_Opera_House_2026.jpg', name: 'Sydney Opera House', where: 'Sydney, Australia', by: 'BAVhah', lic: BY_SA_4, src: 'File:Sydney_Opera_House_2026.jpg' },
+  { k: 'great-wall', p: '2/23/The_Great_Wall_of_China_at_Jinshanling-edit.jpg', name: 'Great Wall of China', where: 'Jinshanling, China', by: 'Severin.stalder', lic: BY_SA_3, src: 'File:The_Great_Wall_of_China_at_Jinshanling-edit.jpg' },
+  { k: 'neuschwanstein', p: 'e/ef/Schloss_Neuschwanstein_%2845_mm%29.jpg', name: 'Neuschwanstein Castle', where: 'Bavaria, Germany', by: 'AuHaidhausen', lic: ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0'], src: 'File:Schloss_Neuschwanstein_(45_mm).jpg' },
+  { k: 'petra', p: 'e/e8/Al_Deir_Petra.JPG', name: 'Petra', where: 'Ma’an, Jordan', by: 'Azurfrog', lic: BY_SA_3, src: 'File:Al_Deir_Petra.JPG' },
+  { k: 'golden-gate', p: 'b/bf/Golden_Gate_Bridge_as_seen_from_Battery_East.jpg', name: 'Golden Gate Bridge', where: 'San Francisco, USA', by: 'Frank Schulenburg', lic: BY_SA_4, src: 'File:Golden_Gate_Bridge_as_seen_from_Battery_East.jpg' },
+  { k: 'mount-fuji', p: 'f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg', name: 'Mount Fuji', where: 'Honshu, Japan', by: 'Suicasmo', lic: BY_SA_4, src: 'File:View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg' },
+  { k: 'giza', p: '9/96/Pyramids_of_the_Giza_Necropolis.jpg', name: 'Pyramids of Giza', where: 'Giza, Egypt', by: 'KennyOMG', lic: BY_SA_4, src: 'File:Pyramids_of_the_Giza_Necropolis.jpg' },
+  { k: 'angkor-wat', p: '4/41/Angkor_Wat.jpg', name: 'Angkor Wat', where: 'Siem Reap, Cambodia', by: 'Bjørn Christian Tørrissen', lic: BY_SA_4, src: 'File:Angkor_Wat.jpg' },
+  { k: 'moraine-lake', p: 'c/c5/Moraine_Lake_17092005.jpg', name: 'Moraine Lake', where: 'Banff, Canada', by: 'Gorgo', lic: ['Public domain', ''], src: 'File:Moraine_Lake_17092005.jpg' },
 ];
 const SIZES = [500, 750, 1000];
 const commons = p => 'https://commons.wikimedia.org/wiki/' + encodeURI(p.src);
+// Photos load straight from Wikimedia at its standard thumbnail widths.
+const photo = (p, w) => `https://thumb.wikimedia.org/wikipedia/commons/thumb/${p.p}/${w}px-${p.p.split('/').pop()}`;
 
 // ─────────────────────────────────────────────────
 //  STORAGE
@@ -375,7 +377,7 @@ function saveNow() {
   clearTimeout(saveTimer);
   if (!P || !P.pieces || state === 'won') return;
   save(saveKey(P.place.k, P.n), {
-    v: 1, seed: P.seed, cols: P.cols, rows: P.rows, t: Math.round(elapsed()), done: placedCount(),
+    v: 1, seed: P.seed, cols: P.cols, rows: P.rows, W: P.W, t: Math.round(elapsed()), done: placedCount(),
     x: P.pieces.map(p => Math.round(p.x)), y: P.pieces.map(p => Math.round(p.y)), g: P.pieces.map(p => p.g),
     placed: [...P.groups.values()].filter(g => g.placed).map(g => g.id), order: P.order,
   });
@@ -384,8 +386,10 @@ function saveNow() {
 function restore(s) {
   if (!s || s.v !== 1 || s.cols !== P.cols || s.rows !== P.rows || s.x.length !== P.pieces.length) return false;
   P.groups = new Map();
+  // Saves from before the photos came from Wikimedia used the repo's copies, 2400 px wide.
+  const f = P.W / (s.W || { 'angkor-wat': 2004, 'moraine-lake': 2048 }[P.place.k] || 2400);
   P.pieces.forEach((p, i) => {
-    p.x = s.x[i]; p.y = s.y[i]; p.g = s.g[i];
+    p.x = s.x[i] * f; p.y = s.y[i] * f; p.g = s.g[i];
     if (!P.groups.has(p.g)) P.groups.set(p.g, { id: p.g, members: [], placed: false, edge: false });
     const g = P.groups.get(p.g); g.members.push(i); g.edge = g.edge || p.edge;
   });
@@ -653,7 +657,7 @@ function showMenu() {
     <p class="sub">Famous places of the world, cut into hundreds of pieces</p>
     <div class="seg">${SIZES.map(n => `<button data-n="${n}" class="${n === size ? 'on' : ''}">${n} pieces</button>`).join('')}</div>
     <div class="places">${PLACES.map((p, i) => `
-      <button class="place" data-i="${i}"><img src="img/thumb/${p.k}.jpg" alt="" loading="lazy">
+      <button class="place" data-i="${i}"><img src="${photo(p, 500)}" alt="" loading="lazy">
         <div><b>${esc(p.name)}</b><small>${placeStatus(p)}</small></div></button>`).join('')}</div>
     <p class="hint">Drag pieces · drag the table to pan · pinch, wheel or +/− to zoom<br>Pieces click together and lock into the frame · progress saves itself</p>
     <button class="link" id="credits">Photo credits</button>`, true);
@@ -679,11 +683,13 @@ async function start(place, n, fresh) {
   state = 'loading';
   show(`<h1>${esc(place.name)}</h1><p class="sub">Cutting ${fmtN(n)} pieces…</p><div class="bar"><i id="bar"></i></div>`);
   const img = new Image();
-  img.src = `img/${place.k}.jpg`;
+  img.src = photo(place, 1920);
   try { await img.decode(); } catch {
-    show(`<h1>Oops</h1><p class="sub">That photo didn't load.</p><div class="btns"><button class="btn" id="back">Back</button></div>`);
-    on('back', showMenu); return;
+    show(`<h1>${esc(place.name)}</h1><p class="sub">The photo didn't load. Check your connection and try again.</p>
+      <div class="btns"><button class="btn" id="retry">Try again</button><button class="btn ghost" id="back">Back</button></div>`);
+    on('retry', () => start(place, n, fresh)); on('back', showMenu); return;
   }
+  if (state !== 'loading') return;
   document.getElementById('bar').style.width = '40%';
   await new Promise(r => setTimeout(r, 30));
   if (state !== 'loading') return;
