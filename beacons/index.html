@@ -80,6 +80,12 @@
     .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
     .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
     .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .share-grid {
+      margin: 0 auto 1rem; padding: 0.6rem 0.75rem; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 0.95rem; line-height: 1.35; letter-spacing: 0.04em;
+      white-space: pre; display: inline-block; text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -262,11 +268,15 @@ function startBoard(kind) {
   // Shuffle which tint each region gets, from the seed.
   const rng = mulberry32(seed ^ 0x9E3779B9), tint = [...Array(K.n).keys()];
   for (let i = tint.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [tint[i], tint[j]] = [tint[j], tint[i]]; }
-  B = { ...P, kind, daily, tint, cells: new Uint8Array(K.n * K.n), undo: [], elapsed: 0, wonT: 0, pop: new Float32Array(K.n * K.n), bad: new Uint8Array(K.n * K.n) };
+  B = { ...P, kind, daily, tint, cells: new Uint8Array(K.n * K.n), undo: [], elapsed: 0, wonT: 0, pop: new Float32Array(K.n * K.n), bad: new Uint8Array(K.n * K.n), clashes: 0, regTries: new Array(K.n).fill(0), regClashed: new Array(K.n).fill(0), regOrder: [] };
   if (daily) {
     const saved = load('beacons-daily', null);
     if (saved && saved.day === DAY_N && saved.cells && saved.cells.length === K.n * K.n) {
       B.cells = Uint8Array.from(saved.cells); B.elapsed = saved.elapsed; B.alreadyDone = saved.done;
+      if (typeof saved.clashes === 'number') B.clashes = saved.clashes;
+      if (Array.isArray(saved.regTries) && saved.regTries.length === K.n) B.regTries = saved.regTries;
+      if (Array.isArray(saved.regClashed) && saved.regClashed.length === K.n) B.regClashed = saved.regClashed;
+      if (Array.isArray(saved.regOrder)) B.regOrder = saved.regOrder;
     }
   }
   cursor = null;
@@ -280,7 +290,7 @@ function startBoard(kind) {
 function saveDaily(done = false) {
   if (!B || !B.daily) return;
   if (!done && (state === 'won' || B.alreadyDone)) return;
-  save('beacons-daily', { day: DAY_N, cells: Array.from(B.cells), elapsed: B.elapsed, done });
+  save('beacons-daily', { day: DAY_N, cells: Array.from(B.cells), elapsed: B.elapsed, clashes: B.clashes, regTries: B.regTries, regClashed: B.regClashed, regOrder: B.regOrder, done });
 }
 
 // Marks clashing beacons, and wins when every row has a clean one.
@@ -293,6 +303,10 @@ function check(quiet = false) {
     if (xi === xj || yi === yj || B.reg[i] === B.reg[j] || (Math.abs(xi - xj) <= 1 && Math.abs(yi - yj) <= 1)) { bad[i] = 1; bad[j] = 1; }
   }
   const newBad = !quiet && bad.some((v, i) => v && !B.bad[i]);
+  if (newBad) {
+    B.clashes++;
+    for (let i = 0; i < n * n; i++) if (bad[i] && !B.bad[i]) B.regClashed[B.reg[i]] = 1;
+  }
   B.bad = bad;
   B.count = bs.length;
   if (newBad) sfx.clash();
@@ -305,7 +319,14 @@ function setCell(i, v, record = true) {
   if (B.undo.length > 300) B.undo.shift();
   B.cells[i] = v;
   B.pop[i] = 1;
-  if (v === BEACON) sfx.light(B.count + 1); else if (v === MARK) sfx.mark(); else sfx.clear();
+  if (v === BEACON) {
+    const g = B.reg[i];
+    B.regTries[g]++;
+    const idx = B.regOrder.indexOf(g);
+    if (idx >= 0) B.regOrder.splice(idx, 1);
+    B.regOrder.push(g);
+    sfx.light(B.count + 1);
+  } else if (v === MARK) sfx.mark(); else sfx.clear();
   check();
   saveDaily(false);
 }
@@ -473,9 +494,22 @@ function showMenu() {
   card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startBoard(el.dataset.k); }));
   card.insertAdjacentHTML('beforeend', `<p class="hint">Tap: rule out → beacon → clear · Drag to rule out many · Keys: arrows, Space cycles, X rules out, Enter lights · Undo: U · Pause: P</p>`);
 }
+function shareGrid() {
+  const n = B.n;
+  const order = B.regOrder.slice();
+  for (let g = 0; g < n; g++) if (!order.includes(g)) order.push(g);
+  const syms = order.map(g => B.regClashed[g] ? '🟥' : B.regTries[g] > 1 ? '🟧' : '🟨');
+  const perRow = Math.ceil(n / 2);
+  const rows = [];
+  for (let i = 0; i < syms.length; i += perRow) rows.push(syms.slice(i, i + perRow).join(''));
+  return rows.join('\n');
+}
 function showWon() {
   if (state !== 'won') return;
-  const shareTxt = `Beacons #${DAY_N} · ${B.n}×${B.n}\n🔆 lit in ${fmtTime(B.elapsed)}`;
+  const grid = shareGrid();
+  const clean = !B.clashes && B.regTries.every(t => t <= 1);
+  const url = location.protocol.startsWith('http') ? `\n${location.href.split(/[?#]/)[0]}` : '';
+  const shareTxt = `🔆 Beacons #${DAY_N} · ${B.n}×${B.n}\n⏱ ${fmtTime(B.elapsed)}${clean ? ' · clean ⭐' : B.clashes ? ` · ${B.clashes} clash${B.clashes > 1 ? 'es' : ''}` : ''}\n${grid}${url}`;
   const buttons = B.daily
     ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'Practice', ghost: true, run: () => startBoard('medium') }, { label: 'Menu', ghost: true, run: showMenu }]
     : [{ label: 'New board', run: () => startBoard(B.kind) }, { label: 'Menu', ghost: true, run: showMenu }];
@@ -484,6 +518,7 @@ function showWon() {
     <h1>${B.daily ? `Daily #${DAY_N}` : 'All lit'}</h1>
     <div class="big">${fmtTime(B.elapsed)}</div>
     <p class="sub">every row, column and colour has its beacon</p>
+    ${B.daily ? `<div class="share-grid" aria-hidden="true">${grid}</div>` : ''}
     ${B.daily ? `<div class="lines"><div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next board</span><span id="countdown">${countdown()}</span></div></div>` : ''}
   `, buttons);
 }
@@ -491,10 +526,30 @@ function countdown() {
   const d = new Date(), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), s = Math.floor((next - d) / 1000);
   return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
 }
+function copyText(text, done) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      if (document.execCommand('copy')) done();
+      ta.remove();
+    } catch {}
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
 function share(text) {
-  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
-  else navigator.clipboard?.writeText(text).then(done, () => {});
+  const done = () => {
+    const b = [...card.querySelectorAll('.btn')][0];
+    if (!b) return;
+    b.textContent = 'Copied!';
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.textContent = 'Share'; }, 2500);
+  };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    navigator.share({ text }).catch(err => { if (err?.name !== 'AbortError') copyText(text, done); });
+  } else copyText(text, done);
 }
 function pause() {
   if (state !== 'playing') return;

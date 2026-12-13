@@ -4,7 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>arcade</title>
+  <meta name="description" content="29 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
   <meta name="theme-color" content="#1A1A2E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231A1A2E'/%3E%3Crect x='5' y='5' width='10' height='10' rx='3' fill='%23C8572E'/%3E%3Crect x='17' y='5' width='10' height='10' rx='3' fill='%23C99A30'/%3E%3Crect x='5' y='17' width='10' height='10' rx='3' fill='%233A8F72'/%3E%3Crect x='17' y='17' width='10' height='10' rx='3' fill='%236366F1'/%3E%3C/svg%3E">
+  <meta property="og:title" content="arcade — small games, built for fun">
+  <meta property="og:description" content="29 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ayushkothari27.github.io/arcade/">
+  <meta property="og:image" content="https://ayushkothari27.github.io/arcade/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="arcade — 29 small browser games built for fun">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="arcade — small games, built for fun">
+  <meta name="twitter:description" content="29 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
+  <meta name="twitter:image" content="https://ayushkothari27.github.io/arcade/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -37,19 +51,38 @@
     /* Custom cursor dot: only on mouse devices, and only once the mouse has moved. */
     .cursor {
       width: 8px; height: 8px;
-      background: var(--orange);
-      border-radius: 50%;
       position: fixed;
       pointer-events: none;
       z-index: 9999;
       top: 0; left: 0;
       opacity: 0;
-      mix-blend-mode: screen;
       transition: opacity 0.2s ease;
     }
+    .cursor::before, .cursor::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease;
+    }
+    .cursor::before {
+      background: var(--orange);
+      mix-blend-mode: screen;
+    }
+    .cursor::after {
+      inset: -10px;
+      border: 1.5px solid var(--yellow);
+      background: rgba(201, 154, 48, 0.12);
+      transform: scale(0.35);
+      opacity: 0;
+    }
     .cursor.on { opacity: 1; }
+    .cursor.hover::before { transform: scale(0.75); background: var(--yellow); }
+    .cursor.hover::after  { transform: scale(1); opacity: 1; }
+    .cursor.down::before  { transform: scale(0.6); }
+    .cursor.down::after   { transform: scale(0.82); }
     @media (hover: hover) and (pointer: fine) {
-      body.custom-cursor, body.custom-cursor a { cursor: none; }
+      body.custom-cursor, body.custom-cursor a, body.custom-cursor button { cursor: none; }
     }
 
     .blob { position: fixed; border-radius: 50%; filter: blur(90px); opacity: 0.14; pointer-events: none; z-index: 0; }
@@ -147,7 +180,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .blob { animation: none; }
-      .tile, .arrow { transition: none; }
+      .tile, .arrow, .cursor, .cursor::before, .cursor::after { transition: none; }
     }
   </style>
 </head>
@@ -920,9 +953,14 @@
       document.body.classList.add('custom-cursor');
       document.addEventListener('mousemove', e => {
         cursor.classList.add('on');
-        cursor.style.transform = `translate(${e.clientX - 4}px, ${e.clientY - 4}px)`;
+        cursor.style.transform = `translate3d(${e.clientX - 4}px, ${e.clientY - 4}px, 0)`;
+        cursor.classList.toggle('hover', !!e.target.closest('a, button'));
       });
-      document.documentElement.addEventListener('mouseleave', () => cursor.classList.remove('on'));
+      document.addEventListener('mousedown', () => cursor.classList.add('down'));
+      document.addEventListener('mouseup', () => cursor.classList.remove('down'));
+      document.documentElement.addEventListener('mouseleave', () => {
+        cursor.classList.remove('on', 'hover', 'down');
+      });
     }
   </script>
 </body>

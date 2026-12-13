@@ -82,6 +82,12 @@
     .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
     .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
     .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .share-grid {
+      margin: 0 auto 1rem; padding: 0.6rem 0.75rem; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 0.95rem; line-height: 1.35; letter-spacing: 0.04em;
+      white-space: pre; display: inline-block; text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -229,7 +235,7 @@ function startBoard(kind) {
   const puz = generate(K.n, K.par, seed);
   B = {
     ...puz, kind, daily,
-    at: puz.start, history: [], moves: 0, elapsed: 0, wonT: 0,
+    at: puz.start, history: [], trace: [], moves: 0, elapsed: 0, wonT: 0,
     // Drawn position (in cells) chases `at`.
     px: puz.start % puz.n, py: (puz.start / puz.n) | 0, from: null, bump: 0, bumpDir: 0, trail: [],
   };
@@ -237,6 +243,7 @@ function startBoard(kind) {
     const saved = load('ricochet-daily', null);
     if (saved && saved.day === DAY_N && Array.isArray(saved.history)) {
       B.history = saved.history; B.at = saved.at; B.moves = saved.moves; B.elapsed = saved.elapsed;
+      if (Array.isArray(saved.trace)) B.trace = saved.trace;
       B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
       B.alreadyDone = saved.done;
     }
@@ -252,7 +259,7 @@ function startBoard(kind) {
 function saveDaily(done = false) {
   if (!B || !B.daily) return;
   if (!done && (state === 'won' || B.alreadyDone)) return;
-  save('ricochet-daily', { day: DAY_N, history: B.history, at: B.at, moves: B.moves, elapsed: B.elapsed, done });
+  save('ricochet-daily', { day: DAY_N, history: B.history, trace: B.trace, at: B.at, moves: B.moves, elapsed: B.elapsed, done });
 }
 
 const moving = () => B && (Math.abs(B.px - B.at % B.n) > 0.001 || Math.abs(B.py - ((B.at / B.n) | 0)) > 0.001);
@@ -270,6 +277,7 @@ function move(d) {
   const j = slide(B.blocks, B.n, B.at, d);
   if (j === B.at) { sfx.stuck(); B.bump = 0.5; B.bumpDir = d; return; }
   B.history.push(B.at);
+  B.trace.push('k');
   B.from = B.at; B.at = j; B.moves++; B.lastDir = d;
   sfx.push();
   saveDaily(false);
@@ -277,12 +285,14 @@ function move(d) {
 function undo() {
   if (state !== 'playing' || !B.history.length) return;
   B.at = B.history.pop();   // the slide you take back still counts
+  for (let i = B.trace.length - 1; i >= 0; i--) if (B.trace[i] === 'k') { B.trace[i] = 'u'; break; }
   B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
   sfx.undo(); saveDaily(false);
 }
 function restart() {
   if (state !== 'playing' || !B.history.length) return;
   B.at = B.start; B.history = [];   // moves and clock carry on
+  for (let i = 0; i < B.trace.length; i++) B.trace[i] = 'u';
   B.px = B.at % B.n; B.py = (B.at / B.n) | 0;
   sfx.undo(); saveDaily(false);
 }
@@ -488,10 +498,26 @@ function showMenu() {
   card.insertAdjacentHTML('beforeend', `<p class="hint">Move: swipe, tap beside the puck, arrows or WASD · Undo: U or Z · Restart: R · Pause: P · Mute: M</p>`);
 }
 
+function shareGrid() {
+  let syms;
+  if (B.trace && B.trace.length === B.moves && B.moves > 0) {
+    syms = B.trace.map((t, i) => i === B.trace.length - 1 ? '🟡' : t === 'k' ? '🟪' : '⬜');
+  } else {
+    const kept = Math.max(1, Math.min(B.moves, B.history.length || B.moves));
+    const undone = Math.max(0, B.moves - kept);
+    syms = [...Array(undone).fill('⬜'), ...Array(kept - 1).fill('🟪'), '🟡'];
+  }
+  const perRow = syms.length > 10 ? 8 : syms.length;
+  const rows = [];
+  for (let i = 0; i < syms.length; i += perRow) rows.push(syms.slice(i, i + perRow).join(''));
+  return rows.join('\n');
+}
 function showWon() {
   if (state !== 'won') return;
   const atPar = B.moves <= B.par, over = B.moves - B.par;
-  const shareTxt = `Ricochet #${DAY_N}\n🥏 ${B.moves} moves (par ${B.par}${atPar ? ' ⭐' : `, +${over}`})\n⏱ ${fmtTime(B.elapsed)}`;
+  const grid = shareGrid();
+  const url = location.protocol.startsWith('http') ? `\n${location.href.split(/[?#]/)[0]}` : '';
+  const shareTxt = `🎯 Ricochet #${DAY_N}\n${B.moves} moves (par ${B.par}${atPar ? ' ⭐' : `, +${over}`}) · ${fmtTime(B.elapsed)}\n${grid}${url}`;
   const buttons = B.daily
     ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'Practice', ghost: true, run: () => startBoard('medium') }, { label: 'Menu', ghost: true, run: showMenu }]
     : [{ label: 'New board', run: () => startBoard(B.kind) }, { label: 'Menu', ghost: true, run: showMenu }];
@@ -500,6 +526,7 @@ function showWon() {
     <h1>${B.daily ? `Daily #${DAY_N}` : 'On the ring'}</h1>
     <div class="big">${B.moves}</div>
     <p class="sub">moves · par ${B.par}${atPar ? '' : ` · ${over} over`}</p>
+    ${B.daily ? `<div class="share-grid" aria-hidden="true">${grid}</div>` : ''}
     <div class="lines">
       <div><span>Time</span><span>${fmtTime(B.elapsed)}</span></div>
       ${B.daily ? `<div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next board</span><span id="countdown">${countdown()}</span></div>` : ''}
@@ -511,10 +538,30 @@ function countdown() {
   const s = Math.floor((next - d) / 1000);
   return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
 }
+function copyText(text, done) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      if (document.execCommand('copy')) done();
+      ta.remove();
+    } catch {}
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
 function share(text) {
-  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
-  else navigator.clipboard?.writeText(text).then(done, () => {});
+  const done = () => {
+    const b = [...card.querySelectorAll('.btn')][0];
+    if (!b) return;
+    b.textContent = 'Copied!';
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.textContent = 'Share'; }, 2500);
+  };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    navigator.share({ text }).catch(err => { if (err?.name !== 'AbortError') copyText(text, done); });
+  } else copyText(text, done);
 }
 
 function pause() {

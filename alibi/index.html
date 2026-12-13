@@ -119,6 +119,12 @@
     .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
     .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
     .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .share-grid {
+      margin: 0 auto 1rem; padding: 0.6rem 0.75rem; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 0.95rem; line-height: 1.35; letter-spacing: 0.04em;
+      white-space: pre; display: inline-block; text-align: center;
+    }
     .rule { display: flex; gap: 0.5rem; justify-content: center; margin: -0.4rem 0 1.1rem; font-size: 0.78rem; }
     .rule span { padding: 3px 8px; border-radius: 8px; }
     .rule .i { background: rgba(123,196,127,0.18); color: var(--inno); }
@@ -295,11 +301,12 @@ function startCase(kind) {
   const seed = daily ? (DAY_N * 2654435761 + 9091) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
   let P = generate(K.R, K.C, K.G, seed);
   for (let s = 1; !P; s++) P = generate(K.R, K.C, K.G, seed + s);
-  B = { ...P, kind, daily, v: new Uint8Array(P.n), undo: [], elapsed: 0, wrong: 0, note: '' };
+  B = { ...P, kind, daily, v: new Uint8Array(P.n), undo: [], elapsed: 0, wrong: 0, note: '', stumbled: new Uint8Array(P.n), lastSus: -1 };
   if (daily) {
     const saved = load('alibi-daily', null);
     if (saved && saved.day === DAY_N && saved.v && saved.v.length === P.n) {
       B.v = Uint8Array.from(saved.v); B.elapsed = saved.elapsed; B.wrong = saved.wrong || 0; B.alreadyDone = saved.done;
+      if (Array.isArray(saved.stumbled) && saved.stumbled.length === P.n) B.stumbled = Uint8Array.from(saved.stumbled);
     }
   }
   focus = -1;
@@ -314,7 +321,7 @@ function startCase(kind) {
 function saveDaily(done = false) {
   if (!B || !B.daily) return;
   if (!done && (state === 'won' || B.alreadyDone)) return;
-  save('alibi-daily', { day: DAY_N, v: Array.from(B.v), elapsed: B.elapsed, wrong: B.wrong, done });
+  save('alibi-daily', { day: DAY_N, v: Array.from(B.v), stumbled: Array.from(B.stumbled), elapsed: B.elapsed, wrong: B.wrong, done });
 }
 
 const boardEl = document.getElementById('board');
@@ -375,8 +382,14 @@ function render() {
 }
 function setFocus(s) { if (focus !== s) { focus = s; if (B) render(); } }
 
+function recordPendingClash() {
+  const prev = B.lastSus;
+  if (prev >= 0 && B.v[prev] && verdictClash(prev)) B.stumbled[prev] = Math.max(B.stumbled[prev], 1);
+}
 function setVerdict(s, v) {
   if (state !== 'playing' || B.v[s] === v) return;
+  if (B.lastSus >= 0 && B.lastSus !== s) recordPendingClash();
+  B.lastSus = s;
   const clashesBefore = countClashes();
   B.undo.push(B.v.slice());
   B.v[s] = v; B.note = '';
@@ -397,16 +410,19 @@ function judge() {
   let g = 0; for (let i = 0; i < B.n; i++) if (B.v[i] === 2) g |= 1 << i;
   if (pc(g) !== B.G) return;
   if (g === B.guilt) { win(); return; }
+  for (let i = 0; i < B.n; i++) if ((B.v[i] === 2) !== !!(B.guilt & (1 << i))) B.stumbled[i] = 2;
   B.wrong++;
   B.note = "Not quite: somebody's story doesn't hold up";
   sfx.wrong();
 }
 function undo() {
   if (state !== 'playing' || !B.undo.length) return;
+  recordPendingClash(); B.lastSus = -1;
   B.v = B.undo.pop(); B.note = ''; sfx.clear(); saveDaily(false); render();
 }
 function clearAll() {
   if (state !== 'playing' || !B.v.some(Boolean)) return;
+  recordPendingClash(); B.lastSus = -1;
   B.undo.push(B.v.slice()); B.v = new Uint8Array(B.n); B.note = ''; sfx.clear(); saveDaily(false); render();
 }
 
@@ -463,9 +479,25 @@ function showMenu() {
   card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startCase(el.dataset.k); }));
   card.insertAdjacentHTML('beforeend', `<p class="hint">Tap: innocent → guilty → unsure (right-click goes back) · Hover or tap someone to see who their statement is about · Keys: arrows, I innocent, G guilty, Space cycles · Undo: U · Pause: P</p>`);
 }
+function shareGrid() {
+  const rows = [];
+  for (let r = 0; r < B.R; r++) {
+    let row = '';
+    for (let c = 0; c < B.C; c++) {
+      const m = B.stumbled[r * B.C + c];
+      row += m === 2 ? '🟥' : m === 1 ? '🟨' : '🟩';
+    }
+    rows.push(row);
+  }
+  return rows.join('\n');
+}
 function showWon() {
   if (state !== 'won') return;
-  const shareTxt = `Alibi #${DAY_N}\n🕵️ solved in ${fmtTime(B.elapsed)}${B.wrong ? ` · ${B.wrong} wrong call${B.wrong > 1 ? 's' : ''}` : ' · no wrong calls'}`;
+  const grid = shareGrid();
+  const clean = !B.wrong && !B.stumbled.some(Boolean);
+  const url = location.protocol.startsWith('http') ? `\n${location.href.split(/[?#]/)[0]}` : '';
+  const summary = B.wrong ? `${B.wrong} wrong call${B.wrong > 1 ? 's' : ''}` : clean ? 'clean ⭐' : 'no wrong calls';
+  const shareTxt = `🕵️ Alibi #${DAY_N} · ${B.R}×${B.C}\n⏱ ${fmtTime(B.elapsed)} · ${summary}\n${grid}${url}`;
   const buttons = B.daily
     ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'See the board', ghost: true, run: () => hideCard() }, { label: 'Menu', ghost: true, run: showMenu }]
     : [{ label: 'New case', run: () => startCase(B.kind) }, { label: 'See the board', ghost: true, run: () => hideCard() }, { label: 'Menu', ghost: true, run: showMenu }];
@@ -474,6 +506,7 @@ function showWon() {
     <h1>${B.daily ? `Case #${DAY_N}` : 'Case closed'}</h1>
     <div class="big">${fmtTime(B.elapsed)}</div>
     <p class="sub">${B.G} guilty, all named</p>
+    ${B.daily ? `<div class="share-grid" aria-hidden="true">${grid}</div>` : ''}
     <div class="lines">
       <div><span>Wrong calls</span><span>${B.wrong}</span></div>
       ${B.daily ? `<div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next case</span><span id="countdown">${countdown()}</span></div>` : ''}
@@ -484,10 +517,30 @@ function countdown() {
   const d = new Date(), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), s = Math.floor((next - d) / 1000);
   return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
 }
+function copyText(text, done) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      if (document.execCommand('copy')) done();
+      ta.remove();
+    } catch {}
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
 function share(text) {
-  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
-  else navigator.clipboard?.writeText(text).then(done, () => {});
+  const done = () => {
+    const b = [...card.querySelectorAll('.btn')][0];
+    if (!b) return;
+    b.textContent = 'Copied!';
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.textContent = 'Share'; }, 2500);
+  };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    navigator.share({ text }).catch(err => { if (err?.name !== 'AbortError') copyText(text, done); });
+  } else copyText(text, done);
 }
 function pause() {
   if (state !== 'playing') return;

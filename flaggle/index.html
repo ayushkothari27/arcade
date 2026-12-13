@@ -965,20 +965,35 @@ function submitGuess(country) {
 // ─────────────────────────────────────────────────
 // Spoiler-free: one line per guess with direction and closeness, never country names.
 function shareSquares(pct) { return pct >= 100 ? '🟩' : pct >= 80 ? '🟨' : pct >= 50 ? '🟧' : '🟥'; }
+function copyText(text, done) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      if (document.execCommand('copy')) done();
+      ta.remove();
+    } catch {}
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
 $shareBtn.addEventListener('click', () => {
   const lines = [
     `🌍 Flaggle #${DAY_N} ${state.won ? state.guesses.length : 'X'}/${MAX_G}`,
     ...state.guesses.map(g => g.correct ? '🟩🎉' : `${shareSquares(g.pct)}${g.dir}`),
-    location.href.split('?')[0],
   ];
+  if (location.protocol.startsWith('http')) lines.push(location.href.split(/[?#]/)[0]);
   const text = lines.join('\n');
   const done = () => {
     $shareBtn.textContent = '✅ Copied!';
     $shareBtn.classList.add('copied');
-    setTimeout(() => { $shareBtn.textContent = '📋 Share result'; $shareBtn.classList.remove('copied'); }, 2500);
+    clearTimeout($shareBtn._t);
+    $shareBtn._t = setTimeout(() => { $shareBtn.textContent = '📋 Share result'; $shareBtn.classList.remove('copied'); }, 2500);
   };
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
-  else navigator.clipboard.writeText(text).then(done);
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    navigator.share({ text }).catch(err => { if (err?.name !== 'AbortError') copyText(text, done); });
+  } else copyText(text, done);
 });
 
 // ─────────────────────────────────────────────────

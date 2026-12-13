@@ -83,6 +83,12 @@
     .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
     .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); }
     .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .share-grid {
+      margin: 0 auto 1rem; padding: 0.6rem 0.75rem; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 0.9rem; line-height: 1.3; letter-spacing: 0.04em;
+      white-space: pre; display: inline-block; text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -260,6 +266,7 @@ function startBoard(kind, size) {
   B = {
     ...puz, daily, kind,
     cur: puz.start.slice(), locked: new Array(size * size).fill(false),
+    tileTaps: new Array(size * size).fill(0),
     taps: 0, elapsed: 0,
     anim: new Array(size * size).fill(0),   // visual rotation still to unwind (radians)
     wet: new Array(size * size).fill(0), wetDelay: new Array(size * size).fill(0),
@@ -270,6 +277,7 @@ function startBoard(kind, size) {
     const saved = load('pipeline-daily', null);
     if (saved && saved.day === DAY_N && saved.cur && saved.cur.length === size * size) {
       B.cur = saved.cur; B.locked = saved.locked; B.taps = saved.taps; B.elapsed = saved.elapsed;
+      if (Array.isArray(saved.tileTaps) && saved.tileTaps.length === size * size) B.tileTaps = saved.tileTaps;
       B.alreadyDone = saved.done;
     }
   }
@@ -286,7 +294,7 @@ function startBoard(kind, size) {
 function saveDaily(done = false) {
   if (!B || !B.daily) return;
   if (!done && (state === 'won' || B.alreadyDone)) return;   // never un-finish a solved daily
-  save('pipeline-daily', { day: DAY_N, cur: B.cur, locked: B.locked, taps: B.taps, elapsed: B.elapsed, done });
+  save('pipeline-daily', { day: DAY_N, cur: B.cur, locked: B.locked, tileTaps: B.tileTaps, taps: B.taps, elapsed: B.elapsed, done });
 }
 
 // Water spreads from the source through every matching joint.
@@ -329,6 +337,7 @@ function turn(i) {
   if (B.locked[i]) { sfx.locked(); B.anim[i] = 0.12 * (B.anim[i] >= 0 ? -1 : 1); return; }
   B.cur[i] = rot(B.cur[i]);
   B.anim[i] -= Math.PI / 2;
+  B.tileTaps[i]++;
   B.taps++;
   sfx.turn();
   const fresh = flow();
@@ -573,11 +582,32 @@ function demoBoard() {
   flow(false);
 }
 
+function shareGrid() {
+  const n = B.n;
+  const hasDetail = B.tileTaps && (B.taps === 0 || B.tileTaps.some(Boolean));
+  if (hasDetail || B.taps <= B.par) {
+    const rows = [];
+    for (let r = 0; r < n; r++) {
+      let row = '';
+      for (let c = 0; c < n; c++) {
+        const i = r * n + c;
+        const extra = hasDetail ? Math.max(0, B.tileTaps[i] - tapsTo(B.start[i], B.solution[i])) : 0;
+        row += extra === 0 ? '🟦' : extra <= 2 ? '🟨' : '🟧';
+      }
+      rows.push(row);
+    }
+    return rows.join('\n');
+  }
+  const over = Math.min(n, Math.max(1, Math.round((B.taps - B.par) / Math.max(1, B.par) * n)));
+  return '🟦'.repeat(n - over) + '🟧'.repeat(over);
+}
 function showWon() {
   if (state !== 'won') return;
   const underPar = B.taps <= B.par;
   const over = B.taps - B.par;
-  const shareTxt = `Pipeline #${DAY_N} · ${B.n}×${B.n}\n🔧 ${B.taps} taps (par ${B.par}${underPar ? ' ⭐' : `, +${over}`})\n⏱ ${fmtTime(B.elapsed)}`;
+  const grid = shareGrid();
+  const url = location.protocol.startsWith('http') ? `\n${location.href.split(/[?#]/)[0]}` : '';
+  const shareTxt = `💧 Pipeline #${DAY_N} · ${B.n}×${B.n}\n${B.taps} taps (par ${B.par}${underPar ? ' ⭐' : `, +${over}`}) · ${fmtTime(B.elapsed)}\n${grid}${url}`;
   const buttons = B.daily
     ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'Practice', ghost: true, run: () => { startBoard('practice', 7); } }, { label: 'Menu', ghost: true, run: showMenu }]
     : [{ label: 'New board', run: () => startBoard('practice', B.n) }, { label: 'Menu', ghost: true, run: showMenu }];
@@ -586,6 +616,7 @@ function showWon() {
     <h1>${B.daily ? `Daily #${DAY_N}` : 'Flowing'}</h1>
     <div class="big">${B.taps}</div>
     <p class="sub">taps · par ${B.par}${underPar ? '' : ` · ${over} over`}</p>
+    ${B.daily ? `<div class="share-grid" aria-hidden="true">${grid}</div>` : ''}
     <div class="lines">
       <div><span>Time</span><span>${fmtTime(B.elapsed)}</span></div>
       ${B.daily ? `<div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next board</span><span id="countdown">${countdown()}</span></div>` : ''}
@@ -597,10 +628,30 @@ function countdown() {
   const s = Math.floor((next - d) / 1000);
   return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
 }
+function copyText(text, done) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      if (document.execCommand('copy')) done();
+      ta.remove();
+    } catch {}
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
 function share(text) {
-  const done = () => { const b = [...card.querySelectorAll('.btn')][0]; if (b) b.textContent = 'Copied!'; };
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
-  else navigator.clipboard?.writeText(text).then(done, () => {});
+  const done = () => {
+    const b = [...card.querySelectorAll('.btn')][0];
+    if (!b) return;
+    b.textContent = 'Copied!';
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.textContent = 'Share'; }, 2500);
+  };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    navigator.share({ text }).catch(err => { if (err?.name !== 'AbortError') copyText(text, done); });
+  } else copyText(text, done);
 }
 
 function pause() {
