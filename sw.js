@@ -1,4 +1,4 @@
-const CACHE = 'arcade-v2';
+const CACHE = 'arcade-v3';
 const CORE = [
   './',
   './index.html',

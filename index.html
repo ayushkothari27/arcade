@@ -130,32 +130,18 @@
     .mute-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
     .mute-btn.muted { color: #F4A58A; border-color: rgba(200,87,46,0.45); background: rgba(200,87,46,0.12); }
 
-    /* ── Filter bar ─────────────────────── */
-    .toolbar {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 0.7rem; flex-wrap: wrap; margin: 0 0 1rem;
-    }
-    .filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .filter-btn {
-      font: inherit; font-size: 0.76rem; font-weight: 600; color: var(--muted);
-      background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
-      padding: 0.38rem 0.82rem; cursor: pointer;
-      transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
-    }
-    .filter-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
-    .filter-btn.on { background: rgba(232,194,90,0.16); border-color: rgba(232,194,90,0.55); color: #F2CF6B; }
     .surprise-btn {
-      font: inherit; font-size: 0.76rem; font-weight: 700; color: #F9FAFB;
+      margin-left: auto;
+      font: inherit; font-size: 0.74rem; font-weight: 700; color: #F9FAFB;
       background: rgba(99,102,241,0.16); border: 1px solid rgba(123,126,245,0.45); border-radius: 999px;
-      padding: 0.38rem 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.34rem 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
       transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
     }
     .surprise-btn:hover { transform: translateY(-1px); background: rgba(99,102,241,0.28); border-color: rgba(165,168,255,0.7); }
 
-    .section-head { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.85rem; }
+    .section-head { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 1rem; }
     .section-head h2 { font-size: 0.72rem; letter-spacing: 0.16em; font-weight: 600; color: var(--muted); }
     .section-head span { font-size: 0.72rem; color: rgba(156,163,175,0.68); }
-    .section-head .done-count { color: #7BC47F; font-weight: 600; }
 
     /* ── Game tiles ─────────────────────── */
     .games {
@@ -268,15 +254,9 @@
     </header>
 
     <!-- ═══════════════ GAMES ═══════════════ -->
-    <div class="section-head"><h2>GAMES</h2><span id="games-count">32</span></div>
-    <div class="toolbar">
-      <div class="filters" id="filters" role="tablist" aria-label="Filter games by mood">
-        <button class="filter-btn on" type="button" data-cat="all" role="tab" aria-selected="true">All</button>
-        <button class="filter-btn" type="button" data-cat="daily" role="tab" aria-selected="false">Daily</button>
-        <button class="filter-btn" type="button" data-cat="logic" role="tab" aria-selected="false">Logic</button>
-        <button class="filter-btn" type="button" data-cat="arcade" role="tab" aria-selected="false">Arcade</button>
-        <button class="filter-btn" type="button" data-cat="cards" role="tab" aria-selected="false">Cards &amp; Party</button>
-      </div>
+    <div class="section-head">
+      <h2>GAMES</h2>
+      <span>32</span>
       <button class="surprise-btn" id="surprise-btn" type="button">🎲 Surprise me</button>
     </div>
     <div class="games" id="games-grid">
@@ -1318,42 +1298,11 @@
     window.addEventListener('focus', () => { renderMute(); renderHubState(); });
     window.addEventListener('storage', () => { renderMute(); renderHubState(); });
 
-    // ── Mood filters + Surprise me ──────────────
-    const CATS = {
-      daily:  new Set(['flaggle', 'pipeline', 'ricochet', 'beacons', 'halves', 'alibi', 'mosaic']),
-      logic:  new Set(['pipeline', 'ricochet', 'beacons', 'halves', 'alibi', 'mosaic', 'sudoku', 'lumen', 'sonar', 'jigsaw', 'flash-path', 'flip']),
-      arcade: new Set(['stack', 'corral', 'putt', 'asteroids', 'ping', 'spot-kick', 'snake', 'shatter', 'bounce', 'trail', 'tether', 'shift', 'drift', 'kite', 'swish']),
-      cards:  new Set(['poker', 'blackjack', 'dial', 'forehead']),
-    };
-    const gamesGrid = document.getElementById('games-grid');
-    const gamesCount = document.getElementById('games-count');
-    const tiles = [...gamesGrid.querySelectorAll('.tile')];
-
-    function setFilter(cat) {
-      document.querySelectorAll('#filters .filter-btn').forEach(btn => {
-        const on = btn.dataset.cat === cat;
-        btn.classList.toggle('on', on);
-        btn.setAttribute('aria-selected', String(on));
-      });
-      gamesGrid.classList.toggle('filtered', cat !== 'all');
-      let shown = 0;
-      for (const tile of tiles) {
-        const id = (tile.getAttribute('href') || '').split('/')[0];
-        const show = cat === 'all' || (CATS[cat] && CATS[cat].has(id));
-        tile.hidden = !show;
-        if (show) shown++;
-      }
-      gamesCount.textContent = String(shown);
-    }
-
-    document.getElementById('filters').addEventListener('click', e => {
-      const btn = e.target.closest('.filter-btn');
-      if (btn) setFilter(btn.dataset.cat);
-    });
+    // ── Surprise me ─────────────────────────────
+    const tiles = [...document.querySelectorAll('#games-grid .tile')];
     document.getElementById('surprise-btn').addEventListener('click', () => {
-      const pool = tiles.filter(t => !t.hidden);
-      if (!pool.length) return;
-      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (!tiles.length) return;
+      const pick = tiles[Math.floor(Math.random() * tiles.length)];
       location.href = pick.getAttribute('href');
     });
 
