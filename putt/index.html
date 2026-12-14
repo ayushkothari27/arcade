@@ -164,7 +164,8 @@ resize();
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -546,7 +547,7 @@ window.addEventListener('keydown', e => {
   ensureAudio();
   const k = e.code;
   if (k === 'KeyP' || k === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
-  if (k === 'KeyM') { muted = !muted; return; }
+  if (k === 'KeyM') { toggleMute(); return; }
   if (!overlay.classList.contains('hidden')) {
     if ((k === 'Space' || k === 'Enter') && cardAction && !e.repeat) { e.preventDefault(); cardAction(); }
     return;

@@ -4,20 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>arcade</title>
-  <meta name="description" content="29 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
+  <meta name="description" content="32 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
   <meta name="theme-color" content="#1A1A2E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231A1A2E'/%3E%3Crect x='5' y='5' width='10' height='10' rx='3' fill='%23C8572E'/%3E%3Crect x='17' y='5' width='10' height='10' rx='3' fill='%23C99A30'/%3E%3Crect x='5' y='17' width='10' height='10' rx='3' fill='%233A8F72'/%3E%3Crect x='17' y='17' width='10' height='10' rx='3' fill='%236366F1'/%3E%3C/svg%3E">
   <meta property="og:title" content="arcade — small games, built for fun">
-  <meta property="og:description" content="29 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
+  <meta property="og:description" content="32 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ayushkothari27.github.io/arcade/">
   <meta property="og:image" content="https://ayushkothari27.github.io/arcade/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="arcade — 29 small browser games built for fun">
+  <meta property="og:image:alt" content="arcade — 32 small browser games built for fun">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="arcade — small games, built for fun">
-  <meta name="twitter:description" content="29 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
+  <meta name="twitter:description" content="32 small, self-contained browser games built for fun — daily puzzles, logic grids, classic arcade, and cards.">
   <meta name="twitter:image" content="https://ayushkothari27.github.io/arcade/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -105,20 +109,78 @@
 
     header {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: 1rem;
-      padding: 1.6rem 0 1.2rem;
+      padding: 1.5rem 0 1.15rem;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 2.2rem;
+      margin-bottom: 1.7rem;
     }
+    .brand { display: flex; align-items: baseline; gap: 0.9rem; flex-wrap: wrap; }
     .logo { font-family: 'Fraunces', Georgia, serif; font-size: 1.7rem; font-weight: 700; letter-spacing: -0.01em; }
     .logo em { font-style: italic; color: var(--yellow); font-weight: 400; }
     .subtitle { font-size: 0.8rem; color: var(--muted); }
+    .hdr-actions { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+    .mute-btn {
+      font: inherit; font-size: 0.76rem; font-weight: 600; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+      padding: 0.38rem 0.78rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .mute-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
+    .mute-btn.muted { color: #F4A58A; border-color: rgba(200,87,46,0.45); background: rgba(200,87,46,0.12); }
 
-    .section-head { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 1rem; }
+    /* ── Today's dailies strip ──────────── */
+    .dailies { margin-bottom: 1.9rem; }
+    .daily-row {
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .daily-pill {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      padding: 0.48rem 0.82rem; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); text-decoration: none; font-size: 0.8rem; font-weight: 600;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .daily-pill:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.22); background: rgba(255,255,255,0.08); }
+    .daily-pill .st {
+      width: 16px; height: 16px; border-radius: 50%; flex: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 0.65rem; font-weight: 800;
+      border: 1.5px solid rgba(156,163,175,0.45); color: var(--muted);
+    }
+    .daily-pill.done { border-color: rgba(123,196,127,0.42); background: rgba(58,143,114,0.13); }
+    .daily-pill.done .st { background: #3A8F72; border-color: #7BC47F; color: #F9FAFB; }
+    .daily-pill.wip { border-color: rgba(232,194,90,0.45); background: rgba(201,154,48,0.12); }
+    .daily-pill.wip .st { border-color: #E8C25A; color: #E8C25A; }
+    .daily-pill .stk { font-size: 0.7rem; color: #E8C25A; font-weight: 700; }
+
+    /* ── Filter bar ─────────────────────── */
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 0.7rem; flex-wrap: wrap; margin: 0 0 1rem;
+    }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .filter-btn {
+      font: inherit; font-size: 0.76rem; font-weight: 600; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+      padding: 0.38rem 0.82rem; cursor: pointer;
+      transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .filter-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
+    .filter-btn.on { background: rgba(232,194,90,0.16); border-color: rgba(232,194,90,0.55); color: #F2CF6B; }
+    .surprise-btn {
+      font: inherit; font-size: 0.76rem; font-weight: 700; color: #F9FAFB;
+      background: rgba(99,102,241,0.16); border: 1px solid rgba(123,126,245,0.45); border-radius: 999px;
+      padding: 0.38rem 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .surprise-btn:hover { transform: translateY(-1px); background: rgba(99,102,241,0.28); border-color: rgba(165,168,255,0.7); }
+
+    .section-head { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.85rem; }
     .section-head h2 { font-size: 0.72rem; letter-spacing: 0.16em; font-weight: 600; color: var(--muted); }
-    .section-head span { font-size: 0.72rem; color: rgba(156,163,175,0.6); }
+    .section-head span { font-size: 0.72rem; color: rgba(156,163,175,0.68); }
+    .section-head .done-count { color: #7BC47F; font-weight: 600; }
 
     /* ── Game tiles ─────────────────────── */
     .games {
@@ -138,6 +200,7 @@
       color: var(--text);
       transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
     }
+    .tile[hidden] { display: none; }
     .tile:hover, .tile:focus-visible {
       transform: translateY(-3px);
       border-color: rgba(255,255,255,0.2);
@@ -145,7 +208,7 @@
       outline: none;
     }
     .preview { position: relative; height: clamp(150px, 17vw, 185px); border-bottom: 1px solid var(--border); overflow: hidden; }
-    .games > .tile:first-child { grid-column: span 2; }
+    .games:not(.filtered) > .tile:first-child { grid-column: span 2; }
     .preview svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
     .tile-body { display: flex; align-items: center; gap: 0.8rem; padding: 0.95rem 1.1rem 1.05rem; }
     .tile-text { flex: 1; min-width: 0; }
@@ -154,12 +217,38 @@
       font-size: 1.12rem;
       font-weight: 700;
       letter-spacing: -0.01em;
-      display: flex; align-items: center; gap: 0.5rem;
+      display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;
+    }
+    .tile-badge {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 0.64rem; font-weight: 700; letter-spacing: 0.03em;
+      padding: 2px 7px; border-radius: 999px; line-height: 1.35;
+      background: rgba(232,194,90,0.16); color: #F2CF6B; border: 1px solid rgba(232,194,90,0.38);
+      white-space: nowrap;
+    }
+    .tile-badge.done {
+      background: rgba(58,143,114,0.2); color: #8BD490; border-color: rgba(123,196,127,0.45);
     }
     .tile-desc { font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; }
     .arrow { color: var(--muted); transition: transform 0.15s ease, color 0.15s ease; }
     .tile:hover .arrow { transform: translateX(3px); color: var(--text); }
 
+    /* ── Subtle hover motion on tile SVGs ── */
+    @keyframes dashFlow { to { stroke-dashoffset: -24; } }
+    @keyframes softPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.58; } }
+    @keyframes gentleFloat { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-4px, -3px); } }
+    @keyframes windShift { 0%, 100% { transform: translateX(0); opacity: 0.5; } 50% { transform: translateX(6px); opacity: 0.9; } }
+    @keyframes flipSpin { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.28); } }
+    @keyframes dialNudge { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-6deg); } }
+    .tile:hover .anim-water { stroke-dasharray: 10 4; animation: dashFlow 1.2s linear infinite; }
+    .tile:hover .anim-arc   { animation: dashFlow 1.1s linear infinite; }
+    .tile:hover .anim-trail { animation: dashFlow 0.9s linear infinite; }
+    .tile:hover .anim-glow  { animation: softPulse 1.4s ease-in-out infinite; }
+    .tile:hover .anim-beam  { animation: softPulse 1.1s ease-in-out infinite; }
+    .tile:hover .anim-puff  { animation: gentleFloat 1.6s ease-in-out infinite; }
+    .tile:hover .anim-wind  { animation: windShift 1.3s ease-in-out infinite; }
+    .tile:hover .anim-flip  { transform-box: fill-box; transform-origin: center; animation: flipSpin 1.2s ease-in-out infinite; }
+    .tile:hover .anim-needle { transform-origin: 120px 104px; animation: dialNudge 1.4s ease-in-out infinite; }
 
     footer { margin-top: 3rem; font-size: 0.72rem; color: rgba(156,163,175,0.6); text-align: center; }
     footer a { color: inherit; }
@@ -168,19 +257,20 @@
     @media (max-width: 640px) {
       .games { grid-template-columns: 1fr 1fr; gap: 10px; }
       .preview { height: 118px; }
-      .games > .tile:first-child .preview { height: 150px; }
+      .games:not(.filtered) > .tile:first-child .preview { height: 150px; }
       .tile-body { padding: 0.7rem 0.8rem 0.8rem; }
       .tile-name { font-size: 1rem; }
       .tile-desc { font-size: 0.74rem; }
       .tile .arrow { display: none; }
     }
     @media (max-width: 560px) {
-      header { padding-top: 1.2rem; margin-bottom: 1.6rem; flex-direction: column; gap: 0.2rem; }
+      header { padding-top: 1.2rem; margin-bottom: 1.3rem; align-items: flex-start; }
+      .brand { flex-direction: column; gap: 0.15rem; }
       .logo { font-size: 1.45rem; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .blob { animation: none; }
-      .tile, .arrow, .cursor, .cursor::before, .cursor::after { transition: none; }
+      .blob, .tile:hover [class*="anim-"] { animation: none !important; }
+      .tile, .arrow, .daily-pill, .cursor, .cursor::before, .cursor::after { transition: none; }
     }
   </style>
 </head>
@@ -193,13 +283,37 @@
 
   <div class="wrap">
     <header>
-      <div class="logo"><em>arcade</em></div>
-      <span class="subtitle">small games, built for fun</span>
+      <div class="brand">
+        <div class="logo"><em>arcade</em></div>
+        <span class="subtitle">small games, built for fun</span>
+      </div>
+      <div class="hdr-actions">
+        <button class="mute-btn" id="mute-btn" type="button" title="Toggle global sound (M)">🔊 Sound</button>
+      </div>
     </header>
 
+    <!-- ═══════════════ TODAY'S DAILIES ═══════════════ -->
+    <section class="dailies" aria-label="Today's daily puzzles">
+      <div class="section-head">
+        <h2>TODAY'S DAILIES</h2>
+        <span id="daily-summary">0 / 7 done</span>
+      </div>
+      <div class="daily-row" id="daily-row"></div>
+    </section>
+
     <!-- ═══════════════ GAMES ═══════════════ -->
-    <div class="section-head"><h2>GAMES</h2><span>29</span></div>
-    <div class="games">
+    <div class="section-head"><h2>GAMES</h2><span id="games-count">32</span></div>
+    <div class="toolbar">
+      <div class="filters" id="filters" role="tablist" aria-label="Filter games by mood">
+        <button class="filter-btn on" type="button" data-cat="all" role="tab" aria-selected="true">All</button>
+        <button class="filter-btn" type="button" data-cat="daily" role="tab" aria-selected="false">Daily</button>
+        <button class="filter-btn" type="button" data-cat="logic" role="tab" aria-selected="false">Logic</button>
+        <button class="filter-btn" type="button" data-cat="arcade" role="tab" aria-selected="false">Arcade</button>
+        <button class="filter-btn" type="button" data-cat="cards" role="tab" aria-selected="false">Cards &amp; Party</button>
+      </div>
+      <button class="surprise-btn" id="surprise-btn" type="button">🎲 Surprise me</button>
+    </div>
+    <div class="games" id="games-grid">
 
       <a class="tile" href="poker/index.html">
         <div class="preview" style="background: radial-gradient(120% 90% at 50% 10%, rgba(58,143,114,0.28), transparent 70%)">
@@ -288,7 +402,7 @@
           <svg viewBox="0 0 240 140" aria-hidden="true">
             <g fill="rgba(255,255,255,0.035)"><rect x="66" y="12" width="34" height="34" rx="5"/><rect x="103" y="12" width="34" height="34" rx="5"/><rect x="140" y="12" width="34" height="34" rx="5"/><rect x="66" y="53" width="34" height="34" rx="5"/><rect x="103" y="53" width="34" height="34" rx="5"/><rect x="140" y="53" width="34" height="34" rx="5"/><rect x="66" y="94" width="34" height="34" rx="5"/><rect x="103" y="94" width="34" height="34" rx="5"/><rect x="140" y="94" width="34" height="34" rx="5"/></g>
             <g stroke="#353857" stroke-width="9" stroke-linecap="round" fill="none"><path d="M157 70 V111 H174"/><path d="M157 29 H140"/></g>
-            <g stroke="#5EC8E5" stroke-width="5.5" stroke-linecap="round" fill="none" filter="url(#glow)"><path d="M120 70 H157 V48"/><path d="M120 70 V111 H83"/><path d="M120 70 H83 V29 H120"/></g>
+            <g class="anim-water" stroke="#5EC8E5" stroke-width="5.5" stroke-linecap="round" fill="none" filter="url(#glow)"><path d="M120 70 H157 V48"/><path d="M120 70 V111 H83"/><path d="M120 70 H83 V29 H120"/></g>
             <circle cx="120" cy="70" r="9" fill="#6366F1"/><circle cx="120" cy="70" r="5" fill="#5EC8E5"/>
             <circle cx="120" cy="29" r="7" fill="#3A8F72" stroke="#7BC47F" stroke-width="1.5"/>
             <circle cx="83" cy="111" r="7" fill="#3A8F72" stroke="#7BC47F" stroke-width="1.5"/>
@@ -312,7 +426,7 @@
             <circle cx="176" cy="29" r="5.5" fill="#0F1020"/>
             <line x1="176" y1="29" x2="176" y2="8" stroke="#D1D5DB" stroke-width="1.5"/>
             <path d="M176 8 L188 11.5 L176 15Z" fill="#C8572E"/>
-            <path d="M72 112 L72 40 L150 28" fill="none" stroke="#C99A30" stroke-width="1.6" stroke-dasharray="3 4" opacity="0.8"/>
+            <path class="anim-arc" d="M72 112 L72 40 L150 28" fill="none" stroke="#C99A30" stroke-width="1.6" stroke-dasharray="3 4" opacity="0.8"/>
             <circle cx="72" cy="112" r="4.5" fill="#F9FAFB"/>
             <circle cx="72" cy="112" r="9" fill="none" stroke="#E8C25A" stroke-width="2" stroke-dasharray="20 40" />
           </svg>
@@ -517,7 +631,7 @@
           <svg viewBox="0 0 240 140" aria-hidden="true">
             <rect x="58" y="10" width="124" height="124" rx="10" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.08)"/>
             <g fill="#3A3D60"><rect x="66" y="18" width="19" height="19" rx="4"/><rect x="132" y="40" width="19" height="19" rx="4"/><rect x="88" y="84" width="19" height="19" rx="4"/><rect x="154" y="106" width="19" height="19" rx="4"/><rect x="66" y="106" width="19" height="19" rx="4"/><rect x="154" y="18" width="19" height="19" rx="4"/></g>
-            <path d="M75.5 71.5 H141.5 V115.5" fill="none" stroke="rgba(227,154,192,0.35)" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 7"/>
+            <path class="anim-trail" d="M75.5 71.5 H141.5 V115.5" fill="none" stroke="rgba(227,154,192,0.35)" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 7"/>
             <circle cx="141.5" cy="93.5" r="9" fill="none" stroke="#E8C25A" stroke-width="2.5" filter="url(#glow)"/>
             <circle cx="141.5" cy="115.5" r="8" fill="#E39AC0" filter="url(#glow)"/><circle cx="141.5" cy="115.5" r="5" fill="#B85C8A"/><circle cx="139" cy="113" r="1.6" fill="rgba(255,255,255,0.6)"/>
             <circle cx="75.5" cy="71.5" r="7" fill="none" stroke="rgba(156,163,175,0.4)" stroke-dasharray="2 2"/>
@@ -563,7 +677,7 @@
             <path d="M87 37h22 M131 15v22 M109 37h22 M153 37h22 M87 37v22 M65 59h22 M87 59h22 M153 37v22 M131 59h22 M109 59v22 M131 59v22 M109 81h22 M109 81v22 M87 103h22 M131 81v22 M131 103h22 M87 103v22 M153 103v22" stroke="#11111F" stroke-width="2.5" fill="none"/>
             <rect x="65" y="15" width="110" height="110" fill="none" stroke="#11111F" stroke-width="3"/>
             <g stroke="rgba(249,250,251,0.5)" stroke-width="1.6" stroke-linecap="round"><path d="M95 23l6 6m0 -6l-6 6"/><path d="M95 45l6 6m0 -6l-6 6"/><path d="M139 45l6 6m0 -6l-6 6"/><path d="M139 67l6 6m0 -6l-6 6"/></g>
-            <g filter="url(#glow)"><circle cx="76" cy="26" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="76" cy="26" r="5" fill="#F2CF6B"/><circle cx="120" cy="48" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="120" cy="48" r="5" fill="#F2CF6B"/><circle cx="164" cy="70" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="164" cy="70" r="5" fill="#F2CF6B"/><circle cx="98" cy="92" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="98" cy="92" r="5" fill="#F2CF6B"/><circle cx="142" cy="114" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="142" cy="114" r="5" fill="#F2CF6B"/></g>
+            <g class="anim-glow" filter="url(#glow)"><circle cx="76" cy="26" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="76" cy="26" r="5" fill="#F2CF6B"/><circle cx="120" cy="48" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="120" cy="48" r="5" fill="#F2CF6B"/><circle cx="164" cy="70" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="164" cy="70" r="5" fill="#F2CF6B"/><circle cx="98" cy="92" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="98" cy="92" r="5" fill="#F2CF6B"/><circle cx="142" cy="114" r="10" fill="rgba(242,207,107,0.25)"/><circle cx="142" cy="114" r="5" fill="#F2CF6B"/></g>
           </svg>
         </div>
         <div class="tile-body">
@@ -635,11 +749,11 @@
             <rect x="122" y="44" width="26" height="26" rx="5" fill="#2B2E48"/>
             <rect x="64" y="106" width="22" height="22" rx="5" fill="#2F3350" stroke="rgba(232,194,90,0.6)"/>
             <path d="M70 112 L70 122 L82 117Z" fill="#FBE3A6" transform="rotate(-90 75 117)"/>
-            <path d="M75 108 V87 H165 V57" fill="none" stroke="rgba(232,194,90,0.25)" stroke-width="8" stroke-linejoin="round"/>
-            <path d="M75 108 V87 H165 V57" fill="none" stroke="#FBE3A6" stroke-width="2.4" stroke-linejoin="round" filter="url(#glow)"/>
+            <path class="anim-beam" d="M75 108 V87 H165 V57" fill="none" stroke="rgba(232,194,90,0.25)" stroke-width="8" stroke-linejoin="round"/>
+            <path class="anim-beam" d="M75 108 V87 H165 V57" fill="none" stroke="#FBE3A6" stroke-width="2.4" stroke-linejoin="round" filter="url(#glow)"/>
             <line x1="69" y1="93" x2="81" y2="81" stroke="#F9FAFB" stroke-width="3" stroke-linecap="round"/>
             <line x1="159" y1="81" x2="171" y2="93" stroke="#F9FAFB" stroke-width="3" stroke-linecap="round" transform="rotate(90 165 87)"/>
-            <circle cx="165" cy="27" r="16" fill="rgba(251,227,166,0.18)"/>
+            <circle class="anim-glow" cx="165" cy="27" r="16" fill="rgba(251,227,166,0.18)"/>
             <circle cx="165" cy="26" r="6" fill="#FBE3A6" filter="url(#glow)"/>
             <rect x="162" y="33" width="6" height="3" fill="#C99A30"/>
             <path d="M165 57 V36" stroke="#FBE3A6" stroke-width="2.4"/>
@@ -736,7 +850,7 @@
             <path d="M-40 120 C60 120 90 120 120 90 C150 60 150 30 280 26" fill="none" stroke="#2A2C47" stroke-width="44"/>
             <path d="M58 118 C90 116 106 108 118 96" fill="none" stroke="rgba(10,10,20,0.6)" stroke-width="3"/>
             <path d="M62 126 C94 124 112 114 124 101" fill="none" stroke="rgba(10,10,20,0.6)" stroke-width="3"/>
-            <g fill="rgba(210,212,230,0.18)"><circle cx="70" cy="122" r="9"/><circle cx="56" cy="120" r="12"/><circle cx="40" cy="122" r="14"/></g>
+            <g class="anim-puff" fill="rgba(210,212,230,0.18)"><circle cx="70" cy="122" r="9"/><circle cx="56" cy="120" r="12"/><circle cx="40" cy="122" r="14"/></g>
             <g transform="translate(128 92) rotate(-75)"><rect x="-11" y="-6" width="22" height="12" rx="3.5" fill="#C8572E"/><rect x="-8" y="-4.5" width="15" height="9" rx="2" fill="#E0703D"/><rect x="2" y="-4" width="4" height="8" rx="1" fill="#1A1A2E"/></g>
             <text x="150" y="122" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="11" fill="#E8C25A">+240 ×3</text>
           </svg>
@@ -753,7 +867,7 @@
         <div class="preview" style="background: radial-gradient(120% 90% at 50% 0%, rgba(184,92,138,0.22), transparent 70%)">
           <svg viewBox="0 0 240 140" aria-hidden="true">
             <rect x="-300" y="30" width="840" height="40" fill="rgba(94,200,229,0.07)"/>
-            <g stroke="rgba(94,200,229,0.45)" stroke-width="1.6" fill="none" stroke-linecap="round"><path d="M30 42 l5 5 -5 5"/><path d="M70 42 l5 5 -5 5"/><path d="M190 42 l5 5 -5 5"/><path d="M50 54 l5 5 -5 5"/><path d="M170 54 l5 5 -5 5"/><path d="M210 54 l5 5 -5 5"/></g>
+            <g class="anim-wind" stroke="rgba(94,200,229,0.45)" stroke-width="1.6" fill="none" stroke-linecap="round"><path d="M30 42 l5 5 -5 5"/><path d="M70 42 l5 5 -5 5"/><path d="M190 42 l5 5 -5 5"/><path d="M50 54 l5 5 -5 5"/><path d="M170 54 l5 5 -5 5"/><path d="M210 54 l5 5 -5 5"/></g>
             <path d="M104 128 Q100 90 136 54" fill="none" stroke="rgba(249,250,251,0.55)" stroke-width="1"/>
             <g transform="rotate(14 136 46)"><path d="M136 32 L147 44 L136 58 L125 44 Z" fill="#C8572E"/><path d="M136 32 L147 44 L136 46 Z" fill="#E0703D"/><path d="M136 32 L125 44 L136 46 Z" fill="#C99A30"/><path d="M125 44 L136 58 L136 46 Z" fill="#E8C25A"/></g>
             <path d="M132 58 Q126 70 132 80 Q138 90 130 100" fill="none" stroke="rgba(249,250,251,0.55)" stroke-width="1"/>
@@ -805,6 +919,97 @@
           <div class="tile-text">
             <div class="tile-name">Flaggle</div>
             <div class="tile-desc">Daily flag guessing puzzle</div>
+          </div>
+          <span class="arrow">→</span>
+        </div>
+      </a>
+      <a class="tile" href="mosaic/index.html">
+        <div class="preview" style="background: radial-gradient(120% 90% at 50% 0%, rgba(58,143,114,0.24), transparent 70%)">
+          <svg viewBox="0 0 240 140" aria-hidden="true">
+            <g font-family="Space Grotesk, sans-serif" font-size="8.5" font-weight="700" fill="rgba(249,250,251,0.65)" text-anchor="middle">
+              <text x="90" y="24">1</text><text x="108" y="24">3</text><text x="126" y="16">1</text><text x="126" y="25">2</text><text x="144" y="24">3</text><text x="162" y="24">1</text>
+            </g>
+            <g font-family="Space Grotesk, sans-serif" font-size="8.5" font-weight="700" fill="rgba(249,250,251,0.65)" text-anchor="end">
+              <text x="75" y="45">1 1</text><text x="75" y="63">5</text><text x="75" y="81">3</text><text x="75" y="99">3</text><text x="75" y="117">1</text>
+            </g>
+            <g fill="rgba(255,255,255,0.045)">
+              <rect x="82" y="34" width="16" height="16" rx="3"/><rect x="100" y="34" width="16" height="16" rx="3"/><rect x="118" y="34" width="16" height="16" rx="3"/><rect x="136" y="34" width="16" height="16" rx="3"/><rect x="154" y="34" width="16" height="16" rx="3"/>
+              <rect x="82" y="52" width="16" height="16" rx="3"/><rect x="100" y="52" width="16" height="16" rx="3"/><rect x="118" y="52" width="16" height="16" rx="3"/><rect x="136" y="52" width="16" height="16" rx="3"/><rect x="154" y="52" width="16" height="16" rx="3"/>
+              <rect x="82" y="70" width="16" height="16" rx="3"/><rect x="100" y="70" width="16" height="16" rx="3"/><rect x="118" y="70" width="16" height="16" rx="3"/><rect x="136" y="70" width="16" height="16" rx="3"/><rect x="154" y="70" width="16" height="16" rx="3"/>
+              <rect x="82" y="88" width="16" height="16" rx="3"/><rect x="100" y="88" width="16" height="16" rx="3"/><rect x="118" y="88" width="16" height="16" rx="3"/><rect x="136" y="88" width="16" height="16" rx="3"/><rect x="154" y="88" width="16" height="16" rx="3"/>
+              <rect x="82" y="106" width="16" height="16" rx="3"/><rect x="100" y="106" width="16" height="16" rx="3"/><rect x="118" y="106" width="16" height="16" rx="3"/><rect x="136" y="106" width="16" height="16" rx="3"/><rect x="154" y="106" width="16" height="16" rx="3"/>
+            </g>
+            <g fill="#49A887">
+              <rect x="100" y="34" width="16" height="16" rx="3"/><rect x="136" y="34" width="16" height="16" rx="3"/>
+              <rect x="82" y="52" width="16" height="16" rx="3"/><rect x="100" y="52" width="16" height="16" rx="3"/><rect x="118" y="52" width="16" height="16" rx="3"/><rect x="136" y="52" width="16" height="16" rx="3"/><rect x="154" y="52" width="16" height="16" rx="3"/>
+              <rect x="100" y="70" width="16" height="16" rx="3"/><rect x="118" y="70" width="16" height="16" rx="3"/><rect x="136" y="70" width="16" height="16" rx="3"/>
+              <rect x="100" y="88" width="16" height="16" rx="3"/><rect x="118" y="88" width="16" height="16" rx="3"/><rect x="136" y="88" width="16" height="16" rx="3"/>
+              <rect x="118" y="106" width="16" height="16" rx="3" fill="#E8C25A"/>
+            </g>
+            <g stroke="rgba(156,163,175,0.5)" stroke-width="1.4" stroke-linecap="round">
+              <path d="M87 39l6 6m0-6l-6 6"/><path d="M123 39l6 6m0-6l-6 6"/><path d="M159 39l6 6m0-6l-6 6"/><path d="M87 75l6 6m0-6l-6 6"/><path d="M159 75l6 6m0-6l-6 6"/>
+            </g>
+          </svg>
+        </div>
+        <div class="tile-body">
+          <div class="tile-text">
+            <div class="tile-name">Mosaic</div>
+            <div class="tile-desc">Daily nonogram: use row and column clues to reveal the picture</div>
+          </div>
+          <span class="arrow">→</span>
+        </div>
+      </a>
+      <a class="tile" href="flip/index.html">
+        <div class="preview" style="background: radial-gradient(120% 90% at 50% 0%, rgba(99,102,241,0.24), transparent 70%)">
+          <svg viewBox="0 0 240 140" aria-hidden="true">
+            <rect x="64" y="14" width="112" height="112" rx="10" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.09)"/>
+            <g fill="rgba(255,255,255,0.045)">
+              <rect x="70" y="20" width="22" height="22" rx="4"/><rect x="96" y="20" width="22" height="22" rx="4"/><rect x="122" y="20" width="22" height="22" rx="4"/><rect x="148" y="20" width="22" height="22" rx="4"/>
+              <rect x="70" y="46" width="22" height="22" rx="4"/><rect x="96" y="46" width="22" height="22" rx="4"/><rect x="122" y="46" width="22" height="22" rx="4"/><rect x="148" y="46" width="22" height="22" rx="4"/>
+              <rect x="70" y="72" width="22" height="22" rx="4"/><rect x="96" y="72" width="22" height="22" rx="4"/><rect x="122" y="72" width="22" height="22" rx="4"/><rect x="148" y="72" width="22" height="22" rx="4"/>
+              <rect x="70" y="98" width="22" height="22" rx="4"/><rect x="96" y="98" width="22" height="22" rx="4"/><rect x="122" y="98" width="22" height="22" rx="4"/><rect x="148" y="98" width="22" height="22" rx="4"/>
+            </g>
+            <circle cx="81" cy="31" r="8" fill="#E0B748"/>
+            <circle cx="107" cy="57" r="6" fill="none" stroke="#7B7EF5" stroke-width="4.2"/>
+            <circle cx="133" cy="57" r="8" fill="#E0B748"/>
+            <circle cx="107" cy="83" r="8" fill="#E0B748"/>
+            <ellipse class="anim-flip" cx="133" cy="83" rx="4" ry="8" fill="#E0B748" filter="url(#glow)"/>
+            <circle cx="159" cy="83" r="8" fill="#E0B748"/>
+            <circle cx="133" cy="109" r="6" fill="none" stroke="#7B7EF5" stroke-width="4.2"/>
+            <circle cx="107" cy="31" r="2.6" fill="rgba(224,183,72,0.5)"/>
+            <circle cx="81" cy="57" r="2.6" fill="rgba(224,183,72,0.5)"/>
+            <circle cx="159" cy="109" r="2.6" fill="rgba(224,183,72,0.5)"/>
+          </svg>
+        </div>
+        <div class="tile-body">
+          <div class="tile-text">
+            <div class="tile-name">Flip</div>
+            <div class="tile-desc">Reversi vs three CPU personalities or pass-and-play</div>
+          </div>
+          <span class="arrow">→</span>
+        </div>
+      </a>
+      <a class="tile" href="dial/index.html">
+        <div class="preview" style="background: radial-gradient(120% 90% at 50% 0%, rgba(201,154,48,0.24), transparent 70%)">
+          <svg viewBox="0 0 240 140" aria-hidden="true">
+            <path d="M44 104 A76 76 0 0 1 196 104 Z" fill="#232642" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
+            <path d="M120 104 L132 32 A73 73 0 0 1 178 60 Z" fill="#3A8F72"/>
+            <path d="M120 104 L142 35 A73 73 0 0 1 171 52 Z" fill="#C8572E"/>
+            <path d="M120 104 L152 39 A73 73 0 0 1 162 45 Z" fill="#E8C25A"/>
+            <g class="anim-needle">
+              <line x1="120" y1="104" x2="155" y2="41" stroke="#E0703D" stroke-width="3.4" stroke-linecap="round" filter="url(#glow)"/>
+              <circle cx="156" cy="39" r="5" fill="#E8C25A" stroke="#1A1A2E" stroke-width="1.5"/>
+            </g>
+            <path d="M108 104 A12 12 0 0 1 132 104 Z" fill="#C8572E"/>
+            <rect x="38" y="104" width="164" height="6" rx="2" fill="#2B2E4B"/>
+            <text x="44" y="126" font-family="Space Grotesk, sans-serif" font-size="9" font-weight="700" fill="#E0703D">← Hot</text>
+            <text x="196" y="126" text-anchor="end" font-family="Space Grotesk, sans-serif" font-size="9" font-weight="700" fill="#8B8EF7">Cold →</text>
+          </svg>
+        </div>
+        <div class="tile-body">
+          <div class="tile-text">
+            <div class="tile-name">Dial</div>
+            <div class="tile-desc">Party game: give one clue, turn the dial to hit the bullseye</div>
           </div>
           <span class="arrow">→</span>
         </div>
@@ -960,6 +1165,249 @@
       document.addEventListener('mouseup', () => cursor.classList.remove('down'));
       document.documentElement.addEventListener('mouseleave', () => {
         cursor.classList.remove('on', 'hover', 'down');
+      });
+    }
+
+    // ── Global sound preference (shared via localStorage 'arcade-muted') ──
+    const muteBtn = document.getElementById('mute-btn');
+    function readMuted() { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } }
+    function writeMuted(v) { try { localStorage.setItem('arcade-muted', v ? '1' : '0'); } catch {} }
+    function renderMute() {
+      const m = readMuted();
+      muteBtn.textContent = m ? '🔇 Muted' : '🔊 Sound';
+      muteBtn.classList.toggle('muted', m);
+      muteBtn.setAttribute('aria-pressed', String(m));
+    }
+    muteBtn.addEventListener('click', () => { writeMuted(!readMuted()); renderMute(); });
+    window.addEventListener('keydown', e => {
+      if (e.code === 'KeyM' && !e.metaKey && !e.ctrlKey && !e.altKey) { writeMuted(!readMuted()); renderMute(); }
+    });
+    renderMute();
+
+    // ── Today's Dailies + In-progress/Resume tile badges ──
+    const readJSON = k => { try { const v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); } catch { return null; } };
+    const localDay = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+    const JIGSAW_PLACES = {
+      'taj-mahal': 'Taj Mahal', 'colosseum': 'Colosseum', 'machu-picchu': 'Machu Picchu',
+      'sydney-opera-house': 'Sydney Opera', 'great-wall': 'Great Wall', 'neuschwanstein': 'Neuschwanstein',
+      'petra': 'Petra', 'golden-gate': 'Golden Gate', 'mount-fuji': 'Mount Fuji',
+      'giza': 'Giza', 'angkor-wat': 'Angkor Wat', 'moraine-lake': 'Moraine Lake',
+    };
+
+    function getDailyStatuses() {
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const dayOf = epoch => localDay(now) - epoch / 86400000;
+
+      const specs = [
+        {
+          id: 'flaggle', name: 'Flaggle', href: 'flaggle/index.html',
+          check() {
+            const s = readJSON(`flaggle_${todayKey}`);
+            const st = readJSON('flaggle_stats');
+            return {
+              done: !!(s && s.done),
+              wip: !!(s && !s.done && Array.isArray(s.guesses) && s.guesses.length > 0),
+              streak: st && st.streak > 1 ? st.streak : 0,
+            };
+          },
+        },
+        {
+          id: 'pipeline', name: 'Pipeline', href: 'pipeline/index.html',
+          check() {
+            const dn = dayOf(Date.UTC(2026, 10, 28));
+            const s = readJSON('pipeline-daily'), st = readJSON('pipeline-stats');
+            return {
+              done: !!(s && s.day === dn && s.done),
+              wip: !!(s && s.day === dn && !s.done && s.taps > 0),
+              streak: st && st.streak > 1 ? st.streak : 0,
+            };
+          },
+        },
+        {
+          id: 'ricochet', name: 'Ricochet', href: 'ricochet/index.html',
+          check() {
+            const dn = dayOf(Date.UTC(2026, 11, 4));
+            const s = readJSON('ricochet-daily'), st = readJSON('ricochet-stats');
+            return {
+              done: !!(s && s.day === dn && s.done),
+              wip: !!(s && s.day === dn && !s.done && s.moves > 0),
+              streak: st && st.streak > 1 ? st.streak : 0,
+            };
+          },
+        },
+        {
+          id: 'beacons', name: 'Beacons', href: 'beacons/index.html',
+          check() {
+            const dn = dayOf(Date.UTC(2026, 11, 5));
+            const s = readJSON('beacons-daily'), st = readJSON('beacons-stats');
+            return {
+              done: !!(s && s.day === dn && s.done),
+              wip: !!(s && s.day === dn && !s.done && Array.isArray(s.cells) && s.cells.some(Boolean)),
+              streak: st && st.streak > 1 ? st.streak : 0,
+            };
+          },
+        },
+        {
+          id: 'halves', name: 'Halves', href: 'halves/index.html',
+          check() {
+            const dn = dayOf(Date.UTC(2026, 11, 5));
+            const s = readJSON('halves-daily'), st = readJSON('halves-stats');
+            return {
+              done: !!(s && s.day === dn && s.done),
+              wip: !!(s && s.day === dn && !s.done && s.elapsed > 0),
+              streak: st && st.streak > 1 ? st.streak : 0,
+            };
+          },
+        },
+        {
+          id: 'alibi', name: 'Alibi', href: 'alibi/index.html',
+          check() {
+            const dn = dayOf(Date.UTC(2026, 11, 5));
+            const s = readJSON('alibi-daily'), st = readJSON('alibi-stats');
+            return {
+              done: !!(s && s.day === dn && s.done),
+              wip: !!(s && s.day === dn && !s.done && Array.isArray(s.v) && s.v.some(Boolean)),
+              streak: st && st.streak > 1 ? st.streak : 0,
+            };
+          },
+        },
+        {
+          id: 'mosaic', name: 'Mosaic', href: 'mosaic/index.html',
+          check() {
+            const dn = dayOf(Date.UTC(2026, 11, 12));
+            const s = readJSON('mosaic-daily'), st = readJSON('mosaic-stats');
+            return {
+              done: !!(s && s.day === dn && s.done),
+              wip: !!(s && s.day === dn && !s.done && Array.isArray(s.cells) && s.cells.some(Boolean)),
+              streak: st && st.streak > 1 ? st.streak : 0,
+            };
+          },
+        },
+      ];
+      return specs.map(sp => ({ ...sp, ...sp.check() }));
+    }
+
+    function getResumeBadges(dailies) {
+      const badges = {};
+      for (const d of dailies) {
+        if (d.done) badges[d.id] = { text: 'Done today', done: true };
+        else if (d.wip) badges[d.id] = { text: 'In progress', done: false };
+      }
+      // Jigsaw: pick highest-progress unfinished puzzle.
+      try {
+        let bestJ = null;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.startsWith('jigsaw-') || k === 'jigsaw-best' || k === 'jigsaw-size') continue;
+          const m = k.match(/^jigsaw-(.+)-(\d+)$/);
+          if (!m) continue;
+          const s = readJSON(k);
+          if (!s || !s.cols || !s.rows) continue;
+          const total = s.cols * s.rows, done = s.done || 0;
+          if (done > 0 && done < total) {
+            const pct = Math.max(1, Math.round(done / total * 100));
+            if (!bestJ || pct > bestJ.pct) bestJ = { name: JIGSAW_PLACES[m[1]] || m[1], pct };
+          }
+        }
+        if (bestJ) badges.jigsaw = { text: `${bestJ.name} · ${bestJ.pct}%`, done: false };
+      } catch {}
+      // Sudoku saved game.
+      const su = readJSON('sudoku-game');
+      if (su && Array.isArray(su.values) && Array.isArray(su.puzzle) && !su.done && su.values.some((v, i) => v && !su.puzzle[i])) {
+        badges.sudoku = { text: su.level ? `Resume · ${su.level}` : 'In progress', done: false };
+      }
+      // Lumen level progress.
+      const lum = readJSON('lumen-solved');
+      if (Array.isArray(lum) && lum.length > 0) {
+        badges.lumen = { text: `${lum.length}/16 solved`, done: lum.length >= 16 };
+      }
+      // Bounce level progress.
+      const bnc = readJSON('boing-cleared');
+      if (Array.isArray(bnc) && bnc.length > 0) {
+        badges.bounce = { text: `${bnc.length}/10 levels`, done: bnc.length >= 10 };
+      }
+      return badges;
+    }
+
+    function renderHubState() {
+      const dailies = getDailyStatuses();
+      const doneCount = dailies.filter(d => d.done).length;
+      const summary = document.getElementById('daily-summary');
+      summary.textContent = `${doneCount} / ${dailies.length} done`;
+      summary.classList.toggle('done-count', doneCount === dailies.length);
+
+      const row = document.getElementById('daily-row');
+      row.innerHTML = dailies.map(d => `
+        <a class="daily-pill ${d.done ? 'done' : d.wip ? 'wip' : ''}" href="${d.href}">
+          <span class="st" aria-hidden="true">${d.done ? '✓' : d.wip ? '•' : ''}</span>
+          <span>${d.name}</span>
+          ${d.streak ? `<span class="stk" title="${d.streak}-day streak">🔥${d.streak}</span>` : ''}
+        </a>`).join('');
+
+      const badges = getResumeBadges(dailies);
+      document.querySelectorAll('#games-grid .tile').forEach(tile => {
+        const id = (tile.getAttribute('href') || '').split('/')[0];
+        const nameEl = tile.querySelector('.tile-name');
+        const old = nameEl.querySelector('.tile-badge');
+        if (old) old.remove();
+        const b = badges[id];
+        if (b) {
+          const span = document.createElement('span');
+          span.className = 'tile-badge' + (b.done ? ' done' : '');
+          span.textContent = b.text;
+          nameEl.appendChild(span);
+        }
+      });
+    }
+    renderHubState();
+    window.addEventListener('pageshow', () => { renderMute(); renderHubState(); });
+    window.addEventListener('focus', () => { renderMute(); renderHubState(); });
+    window.addEventListener('storage', () => { renderMute(); renderHubState(); });
+
+    // ── Mood filters + Surprise me ──────────────
+    const CATS = {
+      daily:  new Set(['flaggle', 'pipeline', 'ricochet', 'beacons', 'halves', 'alibi', 'mosaic']),
+      logic:  new Set(['pipeline', 'ricochet', 'beacons', 'halves', 'alibi', 'mosaic', 'sudoku', 'lumen', 'sonar', 'jigsaw', 'flash-path', 'flip']),
+      arcade: new Set(['stack', 'corral', 'putt', 'asteroids', 'ping', 'spot-kick', 'snake', 'shatter', 'bounce', 'trail', 'tether', 'shift', 'drift', 'kite', 'swish']),
+      cards:  new Set(['poker', 'blackjack', 'dial', 'forehead']),
+    };
+    const gamesGrid = document.getElementById('games-grid');
+    const gamesCount = document.getElementById('games-count');
+    const tiles = [...gamesGrid.querySelectorAll('.tile')];
+
+    function setFilter(cat) {
+      document.querySelectorAll('#filters .filter-btn').forEach(btn => {
+        const on = btn.dataset.cat === cat;
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-selected', String(on));
+      });
+      gamesGrid.classList.toggle('filtered', cat !== 'all');
+      let shown = 0;
+      for (const tile of tiles) {
+        const id = (tile.getAttribute('href') || '').split('/')[0];
+        const show = cat === 'all' || (CATS[cat] && CATS[cat].has(id));
+        tile.hidden = !show;
+        if (show) shown++;
+      }
+      gamesCount.textContent = String(shown);
+    }
+
+    document.getElementById('filters').addEventListener('click', e => {
+      const btn = e.target.closest('.filter-btn');
+      if (btn) setFilter(btn.dataset.cat);
+    });
+    document.getElementById('surprise-btn').addEventListener('click', () => {
+      const pool = tiles.filter(t => !t.hidden);
+      if (!pool.length) return;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      location.href = pick.getAttribute('href');
+    });
+
+    // ── Offline PWA service worker ──────────────
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
       });
     }
   </script>

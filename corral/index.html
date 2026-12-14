@@ -308,7 +308,8 @@ function layoutField() {
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 
 function ensureAudio() {
   if (AC) return;
@@ -864,7 +865,7 @@ window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 window.addEventListener('keydown', e => {
-  if (e.key === 'm' || e.key === 'M') { muted = !muted; return; }
+  if (e.key === 'm' || e.key === 'M') { toggleMute(); return; }
   if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { state === 'paused' ? resume() : pause(); return; }
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();

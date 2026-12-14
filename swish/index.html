@@ -102,7 +102,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false, noiseBuf = null;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })(), noiseBuf = null;
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
@@ -739,7 +740,7 @@ const held = new Set();
 window.addEventListener('keydown', e => {
   ensureAudio();
   if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
-  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (e.code === 'KeyM') { toggleMute(); return; }
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
     if (e.repeat) return;

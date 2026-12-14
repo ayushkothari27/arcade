@@ -173,7 +173,8 @@ resize();
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) return;
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -534,7 +535,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if ((e.key === ' ' || e.key === 'Enter') && state === 'over') { e.preventDefault(); card.querySelector('.btn')?.click(); return; }
-  if (e.key === 'm' || e.key === 'M') muted = !muted;
+  if (e.key === 'm' || e.key === 'M') toggleMute();
   if ((e.key === 'p' || e.key === 'Escape') && state !== 'menu' && state !== 'over') togglePause();
 });
 let pausedFrom = null, pausedAt = 0;

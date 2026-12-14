@@ -212,7 +212,8 @@ resize();
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) return;
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -1033,7 +1034,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
   if (e.key === ' ') { e.preventDefault(); ensureAudio(); if (state === 'ready') launch(); else if (state === 'paused') resume(); }
   if (e.key === 'p' || e.key === 'Escape') { if (state === 'paused') resume(); else showPause(); }
-  if (e.key === 'm') muted = !muted;
+  if (e.key === 'm') toggleMute();
 });
 window.addEventListener('keyup', e => {
   if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;

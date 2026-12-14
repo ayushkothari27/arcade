@@ -264,7 +264,8 @@ function load(k, d) { try { const v = localStorage.getItem(k); return v === null
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 let stats = load('alibi-stats', { played: 0, clean: 0, streak: 0, maxStreak: 0, lastDay: null, best: null });
 
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -562,7 +563,7 @@ document.getElementById('menu-btn').addEventListener('click', e => { e.currentTa
 window.addEventListener('keydown', e => {
   ensureAudio();
   if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
-  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (e.code === 'KeyM') { toggleMute(); return; }
   if (state !== 'playing') return;
   const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
   if (mv) {

@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Flip</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --amber: #E0B748;
+      --green: #3A8F72; --indigo: #7B7EF5; --pink: #B85C8A; --muted: #9CA3AF;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #tools {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(18px, env(safe-area-inset-bottom, 0px));
+      display: none; gap: 8px; z-index: 5; align-items: center;
+    }
+    body.playing #tools { display: flex; }
+    .tool {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); border-radius: 14px; padding: 10px 16px; font-size: 0.85rem; font-weight: 600;
+    }
+    .tool:hover { color: var(--text); }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.62); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(390px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--indigo); border-radius: 50%; filter: blur(80px); opacity: 0.28; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--amber); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.15rem; line-height: 1.45; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .new { color: var(--amber); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.15rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(224,183,72,0.6); }
+    .mode b { font-size: 0.98rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.74rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.76rem; white-space: nowrap; margin-left: 10px; }
+    .mode.featured { border-color: rgba(224,183,72,0.42); background: rgba(224,183,72,0.07); }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: #E0B748;
+      color: #241B05; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); line-height: 1.45; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tools">
+  <button class="tool" id="undo-btn" title="Undo (U or Z)">↶ Undo</button>
+  <button class="tool" id="new-btn">Restart</button>
+  <button class="tool" id="menu-btn">Menu</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  REVERSI RULES + HONEST MINIMAX AI
+//  Amber disc (1) plays first; Indigo ring (2) plays second.
+//  Three readable CPU styles built on standard alpha-beta search — no peeking
+//  or artificial rubber-banding.
+// ─────────────────────────────────────────────────
+const N = 8, EMPTY = 0, AMBER = 1, INDIGO = 2;
+const DIRS = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+const opp = p => p === AMBER ? INDIGO : AMBER;
+
+function freshBoard() {
+  const b = new Uint8Array(64);
+  b[3 * 8 + 3] = INDIGO; b[3 * 8 + 4] = AMBER;
+  b[4 * 8 + 3] = AMBER;  b[4 * 8 + 4] = INDIGO;
+  return b;
+}
+
+function flipsFor(board, idx, player) {
+  if (board[idx] !== EMPTY) return [];
+  const x0 = idx & 7, y0 = idx >> 3, other = opp(player);
+  const all = [];
+  for (let d = 0; d < 8; d++) {
+    const dx = DIRS[d][0], dy = DIRS[d][1];
+    let x = x0 + dx, y = y0 + dy;
+    const line = [];
+    while (x >= 0 && x < 8 && y >= 0 && y < 8 && board[y * 8 + x] === other) {
+      line.push(y * 8 + x);
+      x += dx; y += dy;
+    }
+    if (line.length && x >= 0 && x < 8 && y >= 0 && y < 8 && board[y * 8 + x] === player) {
+      for (let k = 0; k < line.length; k++) all.push(line[k]);
+    }
+  }
+  return all;
+}
+
+function legalMoves(board, player) {
+  const moves = [];
+  for (let i = 0; i < 64; i++) {
+    if (board[i] !== EMPTY) continue;
+    const f = flipsFor(board, i, player);
+    if (f.length) moves.push({ idx: i, flips: f });
+  }
+  return moves;
+}
+
+function applyMove(board, idx, flips, player) {
+  const next = board.slice();
+  next[idx] = player;
+  for (let i = 0; i < flips.length; i++) next[flips[i]] = player;
+  return next;
+}
+
+function countPieces(board) {
+  let a = 0, b = 0;
+  for (let i = 0; i < 64; i++) { if (board[i] === AMBER) a++; else if (board[i] === INDIGO) b++; }
+  return [a, b];
+}
+
+// Positional weight table for standard Reversi heuristics.
+const WEIGHTS = [
+  110, -25,  14,   6,   6,  14, -25, 110,
+  -25, -45,  -4,  -2,  -2,  -4, -45, -25,
+   14,  -4,   6,   2,   2,   6,  -4,  14,
+    6,  -2,   2,   1,   1,   2,  -2,   6,
+    6,  -2,   2,   1,   1,   2,  -2,   6,
+   14,  -4,   6,   2,   2,   6,  -4,  14,
+  -25, -45,  -4,  -2,  -2,  -4, -45, -25,
+  110, -25,  14,   6,   6,  14, -25, 110,
+];
+const CORNERS = [
+  { c: 0, adj: [1, 8, 9] },
+  { c: 7, adj: [6, 15, 14] },
+  { c: 56, adj: [48, 57, 49] },
+  { c: 63, adj: [62, 55, 54] },
+];
+
+const BOTS = {
+  milo: {
+    name: 'Milo', title: 'Greedy', desc: 'Chases the biggest flip every turn · easy to bait',
+    depth: 2,
+    eval(board, me) {
+      const [a, b] = countPieces(board);
+      const diff = me === AMBER ? a - b : b - a;
+      let corners = 0;
+      for (const { c } of CORNERS) if (board[c] === me) corners += 12; else if (board[c] === opp(me)) corners -= 12;
+      return diff * 4 + corners;
+    },
+  },
+  nora: {
+    name: 'Nora', title: 'Positional', desc: 'Guards corners and edges, avoids X-squares',
+    depth: 3,
+    eval(board, me) {
+      const them = opp(me);
+      let s = 0, empties = 0;
+      for (let i = 0; i < 64; i++) {
+        const v = board[i];
+        if (!v) { empties++; continue; }
+        s += v === me ? WEIGHTS[i] : -WEIGHTS[i];
+      }
+      // Once a corner is claimed, its neighbours are no longer liabilities.
+      for (const { c, adj } of CORNERS) {
+        if (!board[c]) continue;
+        for (const a of adj) {
+          if (board[a] === me) s += 26;
+          else if (board[a] === them) s -= 26;
+        }
+      }
+      if (empties <= 12) {
+        const [a, b] = countPieces(board);
+        s += (me === AMBER ? a - b : b - a) * 10;
+      }
+      return s;
+    },
+  },
+  vesper: {
+    name: 'Vesper', title: 'Strategist', desc: 'Plays for mobility, stable corners, and exact endgames',
+    depth: 5,
+    eval(board, me) {
+      const them = opp(me);
+      let pos = 0, empties = 0, myFront = 0, theirFront = 0;
+      for (let i = 0; i < 64; i++) {
+        const v = board[i];
+        if (!v) { empties++; continue; }
+        pos += v === me ? WEIGHTS[i] : -WEIGHTS[i];
+        // Frontier discs (touching an empty cell) give the opponent leverage.
+        const x = i & 7, y = i >> 3;
+        let front = false;
+        for (let d = 0; d < 8 && !front; d++) {
+          const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+          if (nx >= 0 && nx < 8 && ny >= 0 && ny < 8 && board[ny * 8 + nx] === EMPTY) front = true;
+        }
+        if (front) { if (v === me) myFront++; else theirFront++; }
+      }
+      for (const { c, adj } of CORNERS) {
+        if (!board[c]) continue;
+        for (const a of adj) {
+          if (board[a] === me) pos += 30;
+          else if (board[a] === them) pos -= 30;
+        }
+      }
+      const myMob = legalMoves(board, me).length;
+      const theirMob = legalMoves(board, them).length;
+      if (empties === 0 || (myMob === 0 && theirMob === 0)) {
+        const [a, b] = countPieces(board);
+        const diff = me === AMBER ? a - b : b - a;
+        return diff > 0 ? 100000 + diff : diff < 0 ? -100000 + diff : 0;
+      }
+      const mobScore = (myMob - theirMob) * 14;
+      const frontScore = (theirFront - myFront) * 5;
+      const [a, b] = countPieces(board);
+      const parity = (me === AMBER ? a - b : b - a) * (empties <= 14 ? 14 : 1);
+      return pos + mobScore + frontScore + parity;
+    },
+  },
+};
+
+function chooseBotMove(board, player, botKey) {
+  const bot = BOTS[botKey];
+  const moves = legalMoves(board, player);
+  if (moves.length <= 1) return moves[0] || null;
+
+  let empties = 0;
+  for (let i = 0; i < 64; i++) if (board[i] === EMPTY) empties++;
+  const maxDepth = (botKey === 'vesper' && empties <= 9) ? empties : bot.depth;
+
+  // Move ordering: corners first, then highest positional weight.
+  const order = ms => ms.sort((a, b) => WEIGHTS[b.idx] - WEIGHTS[a.idx]);
+
+  function alphabeta(bd, turn, depth, alpha, beta, passed) {
+    if (depth === 0) return bot.eval(bd, player);
+    const ms = legalMoves(bd, turn);
+    if (!ms.length) {
+      if (passed) {
+        const [a, b] = countPieces(bd);
+        const diff = player === AMBER ? a - b : b - a;
+        return diff > 0 ? 100000 + diff : diff < 0 ? -100000 + diff : 0;
+      }
+      return alphabeta(bd, opp(turn), depth, alpha, beta, true);
+    }
+    order(ms);
+    if (turn === player) {
+      let best = -Infinity;
+      for (let i = 0; i < ms.length; i++) {
+        const v = alphabeta(applyMove(bd, ms[i].idx, ms[i].flips, turn), opp(turn), depth - 1, alpha, beta, false);
+        if (v > best) best = v;
+        if (best > alpha) alpha = best;
+        if (alpha >= beta) break;
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (let i = 0; i < ms.length; i++) {
+        const v = alphabeta(applyMove(bd, ms[i].idx, ms[i].flips, turn), opp(turn), depth - 1, alpha, beta, false);
+        if (v < best) best = v;
+        if (best < beta) beta = best;
+        if (alpha >= beta) break;
+      }
+      return best;
+    }
+  }
+
+  order(moves);
+  let bestScore = -Infinity, tied = [];
+  for (let i = 0; i < moves.length; i++) {
+    const m = moves[i];
+    const score = alphabeta(applyMove(board, m.idx, m.flips, player), opp(player), maxDepth - 1, -Infinity, Infinity, false);
+    if (score > bestScore + 1e-6) { bestScore = score; tied = [m]; }
+    else if (Math.abs(score - bestScore) <= 1e-6) tied.push(m);
+  }
+  return tied[Math.floor(Math.random() * tied.length)];
+}
+
+// ─────────────────────────────────────────────────
+//  STORAGE + AUDIO
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let stats = load('flip-stats', { milo: [0,0,0], nora: [0,0,0], vesper: [0,0,0] }); // [W, L, D]
+
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 262 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  place: p => tone(p === AMBER ? 440 : 330, 0.08, { type: 'sine', vol: 0.06, to: p === AMBER ? 520 : 390 }),
+  flip:  k => tone(note(Math.min(k, 12) + 2), 0.11, { type: 'triangle', vol: 0.045, delay: k * 0.038 }),
+  pass:  () => tone(210, 0.14, { type: 'sine', vol: 0.05, to: 175 }),
+  win:   () => [0, 2, 4, 5, 7].forEach((k, i) => tone(note(k + 5), 0.34, { type: 'sine', vol: 0.07, delay: i * 0.085 })),
+  lose:  () => [4, 2, 0].forEach((k, i) => tone(note(k + 2), 0.3, { type: 'triangle', vol: 0.06, delay: i * 0.1 })),
+};
+
+// ─────────────────────────────────────────────────
+//  GAME STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+let state = 'menu';     // menu | playing | paused | over
+let mode = 'nora';      // milo | nora | vesper | two
+let G = null;
+let hover = -1, cursor = null;
+let cpuTimer = null;
+
+function clearCpuTimer() { if (cpuTimer) { clearTimeout(cpuTimer); cpuTimer = null; } }
+
+function startMatch(m) {
+  clearCpuTimer();
+  mode = m;
+  const board = freshBoard();
+  G = {
+    board, turn: AMBER, undo: [], lastMove: -1,
+    flips: new Map(),   // idx -> { from, to, t, delay }
+    placePop: new Float32Array(64),
+    note: '', noteT: 0,
+    moves: legalMoves(board, AMBER),
+  };
+  hover = -1; cursor = null;
+  state = 'playing';
+  document.body.classList.add('playing');
+  hideCard();
+}
+
+function isHumanTurn() {
+  return mode === 'two' || G.turn === AMBER;
+}
+
+function commitMove(move) {
+  const player = G.turn;
+  G.undo.push({ board: G.board.slice(), turn: G.turn, lastMove: G.lastMove });
+  if (G.undo.length > 64) G.undo.shift();
+
+  const sx = move.idx & 7, sy = move.idx >> 3;
+  // Sort flipped pieces by distance from placed disc for a clean wave.
+  const ordered = move.flips.slice().sort((a, b) =>
+    Math.hypot((a & 7) - sx, (a >> 3) - sy) - Math.hypot((b & 7) - sx, (b >> 3) - sy)
+  );
+  G.board = applyMove(G.board, move.idx, move.flips, player);
+  G.lastMove = move.idx;
+  G.placePop[move.idx] = 1;
+  G.flips.clear();
+  ordered.forEach((idx, k) => {
+    G.flips.set(idx, { from: opp(player), to: player, t: 0, delay: k * 0.045 });
+    sfx.flip(k);
+  });
+  sfx.place(player);
+  advanceTurn();
+}
+
+function advanceTurn() {
+  const next = opp(G.turn);
+  const nextMoves = legalMoves(G.board, next);
+  if (nextMoves.length) {
+    G.turn = next;
+    G.moves = nextMoves;
+    scheduleCpuIfNeeded();
+    return;
+  }
+  const sameMoves = legalMoves(G.board, G.turn);
+  if (sameMoves.length) {
+    G.moves = sameMoves;
+    const who = next === AMBER ? 'Amber' : (mode === 'two' ? 'Indigo' : BOTS[mode].name);
+    G.note = `${who} has no legal moves · turn passes`;
+    G.noteT = 2.4;
+    sfx.pass();
+    scheduleCpuIfNeeded();
+    return;
+  }
+  // Neither player can move: match over.
+  G.moves = [];
+  finishMatch();
+}
+
+function scheduleCpuIfNeeded() {
+  clearCpuTimer();
+  if (state !== 'playing' || isHumanTurn()) return;
+  const delay = 480 + Math.min(320, G.flips.size * 35);
+  cpuTimer = setTimeout(() => {
+    cpuTimer = null;
+    if (state !== 'playing' || isHumanTurn()) return;
+    const mv = chooseBotMove(G.board, G.turn, mode);
+    if (mv) commitMove(mv);
+  }, delay);
+}
+
+function undoMove() {
+  if (state !== 'playing' || !G.undo.length) return;
+  clearCpuTimer();
+  // In CPU mode, rewind back to the player's turn.
+  if (mode !== 'two') {
+    while (G.undo.length) {
+      const snap = G.undo.pop();
+      G.board = snap.board; G.turn = snap.turn; G.lastMove = snap.lastMove;
+      if (G.turn === AMBER) break;
+    }
+  } else {
+    const snap = G.undo.pop();
+    G.board = snap.board; G.turn = snap.turn; G.lastMove = snap.lastMove;
+  }
+  G.flips.clear(); G.note = ''; G.noteT = 0;
+  G.moves = legalMoves(G.board, G.turn);
+  sfx.pass();
+}
+
+function finishMatch() {
+  state = 'over';
+  clearCpuTimer();
+  const [a, b] = countPieces(G.board);
+  if (mode !== 'two') {
+    const rec = stats[mode] || [0, 0, 0];
+    if (a > b) rec[0]++; else if (b > a) rec[1]++; else rec[2]++;
+    stats[mode] = rec;
+    save('flip-stats', stats);
+  }
+  if (a >= b) sfx.win(); else sfx.lose();
+  setTimeout(showOver, 950);
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function layout() {
+  const top = 112, bottom = 84;
+  const cs = Math.floor(Math.min((W - 28) / N, (H - top - bottom) / N, 66));
+  const gw = cs * N;
+  return { cs, x0: Math.round((W - gw) / 2), y0: Math.round(top + (H - top - bottom - gw) / 2) };
+}
+
+function update(dt) {
+  if (!G) return;
+  for (let i = 0; i < 64; i++) if (G.placePop[i] > 0) G.placePop[i] = Math.max(0, G.placePop[i] - dt * 5.5);
+  for (const [idx, fl] of G.flips) {
+    if (fl.delay > 0) fl.delay -= dt;
+    else {
+      fl.t += dt * 4.2;
+      if (fl.t >= 1) G.flips.delete(idx);
+    }
+  }
+  if (G.noteT > 0) G.noteT = Math.max(0, G.noteT - dt);
+}
+
+function drawPiece(cx, cy, cs, who, scaleX = 1, scale = 1, glow = false) {
+  const r = cs * 0.34 * scale;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(Math.max(0.06, scaleX), 1);
+  if (who === AMBER) {
+    if (glow) { ctx.shadowColor = 'rgba(224,183,72,0.55)'; ctx.shadowBlur = cs * 0.22; }
+    ctx.fillStyle = '#E0B748';
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath(); ctx.arc(-r * 0.26, -r * 0.28, r * 0.24, 0, Math.PI * 2); ctx.fill();
+  } else {
+    if (glow) { ctx.shadowColor = 'rgba(123,126,245,0.55)'; ctx.shadowBlur = cs * 0.22; }
+    ctx.strokeStyle = '#7B7EF5';
+    ctx.lineWidth = r * 0.56;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!G) return;
+  const { cs, x0, y0 } = layout();
+
+  // Board container.
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  rr(x0 - 8, y0 - 8, cs * N + 16, cs * N + 16, 16); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)'; ctx.lineWidth = 1; ctx.stroke();
+
+  const legalMap = new Map();
+  if (state === 'playing' && isHumanTurn()) for (const m of G.moves) legalMap.set(m.idx, m.flips);
+
+  const previewIdx = cursor !== null ? cursor : hover;
+  const previewFlips = new Set(legalMap.get(previewIdx) || []);
+
+  // Cells & pieces.
+  for (let i = 0; i < 64; i++) {
+    const x = i & 7, y = i >> 3, px = x0 + x * cs, py = y0 + y * cs;
+    const isCorner = (x === 0 || x === 7) && (y === 0 || y === 7);
+    ctx.fillStyle = i === G.lastMove
+      ? 'rgba(232,194,90,0.1)'
+      : isCorner ? 'rgba(255,255,255,0.055)' : 'rgba(255,255,255,0.032)';
+    rr(px + 2, py + 2, cs - 4, cs - 4, Math.max(4, cs * 0.12)); ctx.fill();
+
+    const cx = px + cs / 2, cy = py + cs / 2;
+    const v = G.board[i];
+    if (v !== EMPTY) {
+      const fl = G.flips.get(i);
+      if (fl) {
+        const p = Math.max(0, Math.min(1, fl.t));
+        const who = p < 0.5 ? fl.from : fl.to;
+        const sx = Math.abs(Math.cos(p * Math.PI));
+        drawPiece(cx, cy, cs, who, sx, 1 + 0.08 * Math.sin(p * Math.PI), true);
+      } else {
+        const sc = 1 + 0.16 * Math.sin(G.placePop[i] * Math.PI);
+        drawPiece(cx, cy, cs, v, 1, sc, i === G.lastMove);
+      }
+      if (previewFlips.has(i)) {
+        ctx.strokeStyle = G.turn === AMBER ? 'rgba(224,183,72,0.75)' : 'rgba(123,126,245,0.8)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.arc(cx, cy, cs * 0.4, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else if (legalMap.has(i)) {
+      const isHot = i === previewIdx;
+      ctx.fillStyle = G.turn === AMBER
+        ? (isHot ? 'rgba(224,183,72,0.48)' : 'rgba(224,183,72,0.22)')
+        : (isHot ? 'rgba(123,126,245,0.55)' : 'rgba(123,126,245,0.25)');
+      ctx.beginPath(); ctx.arc(cx, cy, cs * (isHot ? 0.16 : 0.1), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  if (cursor !== null && state === 'playing') {
+    ctx.strokeStyle = 'rgba(249,250,251,0.9)'; ctx.lineWidth = 2;
+    rr(x0 + (cursor & 7) * cs + 3, y0 + (cursor >> 3) * cs + 3, cs - 6, cs - 6, 6); ctx.stroke();
+  }
+
+  // HUD.
+  const [a, b] = countPieces(G.board);
+  const p2Name = mode === 'two' ? 'Indigo' : `${BOTS[mode].name} (${BOTS[mode].title})`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 22px "Fraunces", Georgia, serif';
+  ctx.fillText('Flip', W / 2, 40);
+
+  // Score pills.
+  const midY = 66;
+  drawScoreChip(W / 2 - 86, midY, AMBER, mode === 'two' ? 'Amber' : 'You', a, state === 'playing' && G.turn === AMBER);
+  drawScoreChip(W / 2 + 86, midY, INDIGO, mode === 'two' ? 'Indigo' : BOTS[mode].name, b, state === 'playing' && G.turn === INDIGO);
+
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  if (G.noteT > 0) {
+    ctx.fillStyle = '#E8C25A';
+    ctx.fillText(G.note, W / 2, 96);
+  } else if (state === 'playing') {
+    ctx.fillStyle = 'rgba(156,163,175,0.92)';
+    const msg = isHumanTurn()
+      ? (mode === 'two' ? `${G.turn === AMBER ? 'Amber' : 'Indigo'}'s turn · ${G.moves.length} legal move${G.moves.length === 1 ? '' : 's'}` : `Your turn · ${G.moves.length} legal move${G.moves.length === 1 ? '' : 's'}`)
+      : `${p2Name} is thinking…`;
+    ctx.fillText(msg, W / 2, 96);
+  }
+}
+
+function drawScoreChip(cx, cy, who, label, count, active) {
+  const w = 148, h = 28;
+  ctx.fillStyle = active ? (who === AMBER ? 'rgba(224,183,72,0.16)' : 'rgba(123,126,245,0.2)') : 'rgba(255,255,255,0.045)';
+  rr(cx - w / 2, cy - h / 2, w, h, 999); ctx.fill();
+  ctx.strokeStyle = active ? (who === AMBER ? 'rgba(224,183,72,0.75)' : 'rgba(123,126,245,0.8)') : 'rgba(255,255,255,0.09)';
+  ctx.lineWidth = active ? 1.5 : 1; ctx.stroke();
+
+  if (who === AMBER) {
+    ctx.fillStyle = '#E0B748';
+    ctx.beginPath(); ctx.arc(cx - w / 2 + 16, cy, 6.5, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.strokeStyle = '#7B7EF5'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.arc(cx - w / 2 + 16, cy, 5, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = active ? '#F9FAFB' : '#9CA3AF';
+  ctx.font = '600 12px "Space Grotesk", sans-serif';
+  ctx.fillText(label, cx - w / 2 + 30, cy + 0.5);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 13px "Space Grotesk", sans-serif';
+  ctx.fillText(String(count), cx + w / 2 - 14, cy + 0.5);
+  ctx.textBaseline = 'alphabetic';
+}
+
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+function recTag(key) {
+  const r = stats[key];
+  if (!r || !(r[0] + r[1] + r[2])) return 'play';
+  return `${r[0]}W–${r[1]}L`;
+}
+
+function showMenu() {
+  clearCpuTimer();
+  state = 'menu';
+  document.body.classList.remove('playing');
+  if (!G) {
+    const board = freshBoard();
+    G = { board, turn: AMBER, undo: [], lastMove: -1, flips: new Map(), placePop: new Float32Array(64), note: '', noteT: 0, moves: [] };
+  }
+  showCard(`
+    <h1>Fl<em>ip</em></h1>
+    <p class="sub">Sandwich opponent pieces in a straight or diagonal line to flip them. You play amber discs; CPUs play honest minimax with no peeking.</p>
+    <div class="modes">
+      <button class="mode" data-m="milo"><span><b>Milo · Greedy</b><small>${BOTS.milo.desc}</small></span><span>${recTag('milo')}</span></button>
+      <button class="mode featured" data-m="nora"><span><b>Nora · Positional</b><small>${BOTS.nora.desc}</small></span><span>${recTag('nora')}</span></button>
+      <button class="mode" data-m="vesper"><span><b>Vesper · Strategist</b><small>${BOTS.vesper.desc}</small></span><span>${recTag('vesper')}</span></button>
+      <button class="mode" data-m="two"><span><b>Two Players</b><small>Pass and play · Amber vs Indigo</small></span><span>→</span></button>
+    </div>
+    <p class="hint">Hover a legal dot to preview flips · Keys: arrows + Space · Undo: U · Pause: P · Mute: M</p>
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startMatch(el.dataset.m); }));
+}
+
+function showOver() {
+  if (state !== 'over') return;
+  const [a, b] = countPieces(G.board);
+  const p2 = mode === 'two' ? 'Indigo' : BOTS[mode].name;
+  const title = a > b ? (mode === 'two' ? 'Amber wins' : 'You win') : b > a ? `${p2} wins` : 'Draw';
+  const badge = a > b ? 'VICTORY' : b > a ? 'OUTFLANKED' : 'EVEN BOARD';
+  const rec = mode !== 'two' ? stats[mode] : null;
+  showCard(`
+    <div class="new">${badge}</div>
+    <h1>${title}</h1>
+    <div class="big">${a} – ${b}</div>
+    <p class="sub">${mode === 'two' ? 'Amber discs vs Indigo rings' : `vs ${BOTS[mode].name} (${BOTS[mode].title})`}</p>
+    ${rec ? `<div class="lines"><div><span>Record vs ${BOTS[mode].name}</span><span>${rec[0]}W · ${rec[1]}L · ${rec[2]}D</span></div></div>` : ''}
+  `, [{ label: 'Rematch', run: () => startMatch(mode) }, { label: 'Menu', ghost: true, run: showMenu }]);
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  clearCpuTimer();
+  state = 'paused';
+  const [a, b] = countPieces(G.board);
+  showCard(`<h1>Paused</h1><p class="sub">Amber ${a} – ${b} Indigo</p>`, [
+    { label: 'Resume', run: resume }, { label: 'Menu', ghost: true, run: showMenu },
+  ]);
+}
+function resume() {
+  if (state !== 'paused') return;
+  state = 'playing'; hideCard();
+  scheduleCpuIfNeeded();
+}
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function cellAt(px, py) {
+  const { cs, x0, y0 } = layout();
+  const x = Math.floor((px - x0) / cs), y = Math.floor((py - y0) / cs);
+  return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x;
+}
+
+canvas.addEventListener('pointermove', e => {
+  if (state !== 'playing') return;
+  hover = cellAt(e.clientX, e.clientY);
+});
+canvas.addEventListener('pointerleave', () => { hover = -1; });
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'playing' || !isHumanTurn()) return;
+  const i = cellAt(e.clientX, e.clientY);
+  if (i < 0) return;
+  cursor = null;
+  const mv = G.moves.find(m => m.idx === i);
+  if (mv) commitMove(mv);
+});
+
+document.getElementById('undo-btn').addEventListener('click', e => { e.currentTarget.blur(); undoMove(); });
+document.getElementById('new-btn').addEventListener('click', e => { e.currentTarget.blur(); startMatch(mode); });
+document.getElementById('menu-btn').addEventListener('click', e => { e.currentTarget.blur(); showMenu(); });
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { toggleMute(); return; }
+  if (state !== 'playing') return;
+  if (e.code === 'KeyU' || e.code === 'KeyZ') { e.preventDefault(); undoMove(); return; }
+  if (!isHumanTurn()) return;
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+  if (mv) {
+    e.preventDefault();
+    if (cursor === null) { cursor = G.moves.length ? G.moves[0].idx : 27; return; }
+    const x = Math.max(0, Math.min(7, (cursor & 7) + mv[0])), y = Math.max(0, Math.min(7, (cursor >> 3) + mv[1]));
+    cursor = y * 8 + x; return;
+  }
+  if ((e.code === 'Space' || e.code === 'Enter') && cursor !== null) {
+    e.preventDefault();
+    const hit = G.moves.find(m => m.idx === cursor);
+    if (hit) commitMove(hit);
+  }
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000, dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  try { update(dt); draw(); } catch (err) { console.error(err); }
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

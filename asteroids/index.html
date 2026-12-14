@@ -120,18 +120,30 @@ const C = {
 //  AUDIO
 // ─────────────────────────────────────────────────
 let AC = null;
+let muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+let masterGain = null;
 let thrGain = null;
 let thrOsc  = null;
+
+function toggleMute() {
+  muted = !muted;
+  if (masterGain && AC) masterGain.gain.setValueAtTime(muted ? 0 : 1, AC.currentTime);
+  try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {}
+}
 
 function ensureAudio() {
   if (AC) return;
   AC = new (window.AudioContext || window.webkitAudioContext)();
 
+  masterGain = AC.createGain();
+  masterGain.gain.value = muted ? 0 : 1;
+  masterGain.connect(AC.destination);
+
   // Master compressor to prevent clipping
   const comp = AC.createDynamicsCompressor();
   comp.threshold.value = -12;
   comp.ratio.value     = 4;
-  comp.connect(AC.destination);
+  comp.connect(masterGain);
 
   // Thruster: sawtooth + lowpass
   thrOsc  = AC.createOscillator();
@@ -980,6 +992,7 @@ window.addEventListener('keyup', e => {
 });
 
 requestAnimationFrame(loop);
+window.addEventListener('keydown', e => { if (e.code === 'KeyM') toggleMute(); });
 </script>
 </body>
 </html>

@@ -186,7 +186,8 @@ let stats = load('ricochet-stats', { played: 0, pars: 0, streak: 0, maxStreak: 0
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -611,7 +612,7 @@ document.getElementById('menu-btn').addEventListener('click', e => { e.currentTa
 window.addEventListener('keydown', e => {
   ensureAudio();
   if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
-  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (e.code === 'KeyM') { toggleMute(); return; }
   if (state !== 'playing') return;
   const d = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 }[e.code];
   if (d !== undefined) { e.preventDefault(); if (!e.repeat) move(d); return; }

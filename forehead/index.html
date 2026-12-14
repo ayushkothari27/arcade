@@ -315,13 +315,14 @@ renderChips();
 // ─────────────────────────────────────────────────
 //  AUDIO + HAPTICS
 // ─────────────────────────────────────────────────
-let AC = null;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { muted = !muted; try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) return;
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
 }
 function tone(freq, dur, delay = 0, type = 'sine', vol = 0.2) {
-  if (!AC) return;
+  if (!AC || muted) return;
   const t = AC.currentTime + delay;
   const o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.value = freq;
@@ -526,6 +527,7 @@ function goFullscreen() {
   if (!req || document.fullscreenElement) return;
   Promise.resolve(req.call(el)).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
 }
+window.addEventListener('keydown', e => { if (e.code === 'KeyM') toggleMute(); });
 </script>
 </body>
 </html>

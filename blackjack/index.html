@@ -232,7 +232,8 @@ const persist = () => save('blackjack', P);
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -644,7 +645,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.repeat) return;
   const k = e.code;
-  if (k === 'KeyM') { muted = !muted; return; }
+  if (k === 'KeyM') { toggleMute(); return; }
   if (k === 'Escape' || k === 'KeyP') { showMenu(); return; }
   if (k === 'Space' || k === 'Enter') { e.preventDefault(); deal(); return; }
   if (k === 'Backspace') { clearBet(); return; }

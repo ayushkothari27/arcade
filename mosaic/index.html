@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Mosaic</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --green: #3A8F72;
+      --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF; --cyan: #5EC8E5;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    #tools {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(16px, env(safe-area-inset-bottom, 0px));
+      display: none; gap: 7px; z-index: 5; align-items: center; max-width: calc(100vw - 16px);
+    }
+    body.playing #tools { display: flex; }
+    .tool {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); border-radius: 14px; padding: 9px 13px; font-size: 0.82rem; font-weight: 600;
+      white-space: nowrap;
+    }
+    .tool:hover { color: var(--text); }
+    .tool.on { background: #3A8F72; border-color: #3A8F72; color: #F9FAFB; }
+    .tool.cross-on { background: rgba(200,87,46,0.22); border-color: rgba(200,87,46,0.6); color: #F4A58A; }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.62); backdrop-filter: blur(3px); z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(380px, 100%); background: rgba(26,26,46,0.96);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--green); border-radius: 50%; filter: blur(80px); opacity: 0.25; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.2rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: #7BC47F; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.15rem; line-height: 1.45; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.15rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.8rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(123,196,127,0.6); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.78rem; }
+    .mode.daily { border-color: rgba(123,196,127,0.42); background: rgba(58,143,114,0.1); }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      padding: 0.75rem 1.7rem; border-radius: 999px; border: none; background: #3A8F72;
+      color: var(--text); font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); line-height: 1.45; }
+    .new { color: var(--yellow); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 0.6rem; }
+    .share-grid {
+      margin: 0 auto 1rem; padding: 0.6rem 0.75rem; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 0.86rem; line-height: 1.28; letter-spacing: 0.04em;
+      white-space: pre; display: inline-block; text-align: center;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div id="tools">
+  <button class="tool on" id="mode-btn" title="Switch Fill / Cross (X)">■ Fill</button>
+  <button class="tool" id="undo-btn" title="Undo (U or Z)">↶ Undo</button>
+  <button class="tool" id="clear-btn">Clear</button>
+  <button class="tool" id="new-btn">New</button>
+  <button class="tool" id="menu-btn">Menu</button>
+</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  NONOGRAM SOLVER + GENERATOR
+//  Every puzzle is verified by exact line propagation + backtracking to have
+//  a single unique solution (and prefer clean human-deducible boards).
+// ─────────────────────────────────────────────────
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+function cluesFromBits(bits, n) {
+  const out = [];
+  let run = 0;
+  for (let i = 0; i < n; i++) {
+    if (bits[i]) run++;
+    else if (run) { out.push(run); run = 0; }
+  }
+  if (run) out.push(run);
+  return out.length ? out : [0];
+}
+
+function boardClues(sol, n) {
+  const rows = [], cols = [];
+  for (let r = 0; r < n; r++) {
+    const b = []; for (let c = 0; c < n; c++) b.push(sol[r * n + c]);
+    rows.push(cluesFromBits(b, n));
+  }
+  for (let c = 0; c < n; c++) {
+    const b = []; for (let r = 0; r < n; r++) b.push(sol[r * n + c]);
+    cols.push(cluesFromBits(b, n));
+  }
+  return { rows, cols };
+}
+
+// All n-bit integer masks matching `clue` (bit i = cell i).
+function lineMasks(n, clue) {
+  if (clue.length === 1 && clue[0] === 0) return [0];
+  const res = [];
+  const k = clue.length;
+  const remMin = new Array(k + 1).fill(0);
+  for (let i = k - 1; i >= 0; i--) remMin[i] = clue[i] + (i < k - 1 ? 1 + remMin[i + 1] : 0);
+  function go(idx, pos, mask) {
+    if (idx === k) { res.push(mask); return; }
+    const len = clue[idx];
+    const maxStart = n - remMin[idx];
+    const block = ((1 << len) - 1);
+    for (let s = pos; s <= maxStart; s++) {
+      go(idx + 1, s + len + 1, mask | (block << s));
+    }
+  }
+  go(0, 0, 0);
+  return res;
+}
+
+// Returns { count, branches } up to `limit` solutions.
+function solveNonogram(n, rowClues, colClues, limit = 2) {
+  const allRow = rowClues.map(cl => lineMasks(n, cl));
+  const allCol = colClues.map(cl => lineMasks(n, cl));
+  const fullMask = (1 << n) - 1;
+  let count = 0, branches = 0;
+
+  // State: row1[r] = known 1s mask, row0[r] = known 0s mask.
+  function propagate(row1, row0, col1, col0) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let r = 0; r < n; r++) {
+        let must1 = fullMask, may1 = 0, ok = 0;
+        const r1 = row1[r], r0 = row0[r];
+        const opts = allRow[r];
+        for (let i = 0; i < opts.length; i++) {
+          const m = opts[i];
+          if ((m & r1) === r1 && (m & r0) === 0) {
+            must1 &= m; may1 |= m; ok++;
+          }
+        }
+        if (!ok) return false;
+        const new1 = must1 & ~r1;
+        const new0 = (~may1 & fullMask) & ~r0;
+        if (new1 || new0) {
+          changed = true;
+          row1[r] |= new1; row0[r] |= new0;
+          for (let c = 0; c < n; c++) {
+            const bit = 1 << c;
+            if (new1 & bit) col1[c] |= (1 << r);
+            if (new0 & bit) col0[c] |= (1 << r);
+          }
+        }
+      }
+      for (let c = 0; c < n; c++) {
+        let must1 = fullMask, may1 = 0, ok = 0;
+        const c1 = col1[c], c0 = col0[c];
+        const opts = allCol[c];
+        for (let i = 0; i < opts.length; i++) {
+          const m = opts[i];
+          if ((m & c1) === c1 && (m & c0) === 0) {
+            must1 &= m; may1 |= m; ok++;
+          }
+        }
+        if (!ok) return false;
+        const new1 = must1 & ~c1;
+        const new0 = (~may1 & fullMask) & ~c0;
+        if (new1 || new0) {
+          changed = true;
+          col1[c] |= new1; col0[c] |= new0;
+          for (let r = 0; r < n; r++) {
+            const bit = 1 << r;
+            if (new1 & bit) row1[r] |= (1 << c);
+            if (new0 & bit) row0[r] |= (1 << c);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  function search(row1, row0, col1, col0) {
+    if (count >= limit) return;
+    if (!propagate(row1, row0, col1, col0)) return;
+    // Pick an unknown cell, preferring a line with fewest unknowns.
+    let bestR = -1, bestC = -1, bestUnk = 99;
+    for (let r = 0; r < n; r++) {
+      const unk = fullMask & ~(row1[r] | row0[r]);
+      if (!unk) continue;
+      let u = unk, cnt = 0; while (u) { u &= u - 1; cnt++; }
+      if (cnt < bestUnk) {
+        bestUnk = cnt; bestR = r;
+        for (let c = 0; c < n; c++) if (unk & (1 << c)) { bestC = c; break; }
+      }
+    }
+    if (bestR < 0) { count++; return; }
+    branches++;
+    for (const val of [1, 0]) {
+      if (count >= limit) return;
+      const nr1 = row1.slice(), nr0 = row0.slice(), nc1 = col1.slice(), nc0 = col0.slice();
+      if (val) { nr1[bestR] |= (1 << bestC); nc1[bestC] |= (1 << bestR); }
+      else { nr0[bestR] |= (1 << bestC); nc0[bestC] |= (1 << bestR); }
+      search(nr1, nr0, nc1, nc0);
+    }
+  }
+
+  search(new Int32Array(n), new Int32Array(n), new Int32Array(n), new Int32Array(n));
+  return { count, branches };
+}
+
+// Hand-crafted 7×7 pixel pictures (each checked by solver when picked).
+const PICTURES_7 = [
+  { name: 'Heart',     art: ['.#...#.', '###.###', '#######', '#######', '.#####.', '..###..', '...#...'] },
+  { name: 'Crown',     art: ['#..#..#', '#.###.#', '#######', '#######', '.#####.', '.#####.', '.......'] },
+  { name: 'Rocket',    art: ['...#...', '..###..', '..###..', '.#####.', '.##.##.', '###.###', '#..#..#'] },
+  { name: 'Anchor',    art: ['..###..', '...#...', '.#####.', '...#...', '#..#..#', '.#####.', '..###..'] },
+  { name: 'Pine Tree', art: ['...#...', '..###..', '.#####.', '..###..', '.#####.', '#######', '...#...'] },
+  { name: 'Mug',       art: ['.#.#...', '.......', '#####..', '#######', '#####.#', '#######', '.####..'] },
+  { name: 'Lantern',   art: ['..###..', '...#...', '.#####.', '.#.#.#.', '.#.#.#.', '.#####.', '..###..'] },
+  { name: 'Boat',      art: ['...#...', '..##...', '.###...', '####...', '...#...', '#######', '.#####.'] },
+  { name: 'House',     art: ['...#...', '..###..', '.#####.', '#######', '.#####.', '.##.##.', '.##.##.'] },
+  { name: 'Cat',       art: ['#.....#', '##...##', '#######', '##.#.##', '#######', '.#####.', '..###..'] },
+  { name: 'Trophy',    art: ['#######', '#.###.#', '#.###.#', '.#####.', '...#...', '..###..', '.#####.'] },
+  { name: 'Key',       art: ['..###..', '.#...#.', '.#.#.#.', '..###..', '...#...', '...###.', '...#.#.'] },
+  { name: 'Ghost',     art: ['..###..', '.#####.', '##.#.##', '#######', '#######', '#######', '#.#.#.#'] },
+  { name: 'Cactus',    art: ['...#...', '#..#...', '#..#..#', '####..#', '...####', '...#...', '..###..'] },
+  { name: 'Fish',      art: ['..###..', '.#####.', '######.', '###.#.#', '######.', '.#####.', '..###..'] },
+  { name: 'Umbrella',  art: ['..###..', '.#####.', '#######', '...#...', '...#...', '.#.#...', '..##...'] },
+];
+
+function parseArt(art) {
+  const n = art.length;
+  const sol = new Uint8Array(n * n);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) sol[r * n + c] = art[r][c] === '#' ? 1 : 0;
+  return sol;
+}
+
+function generate(n, seed, preferPic = false) {
+  const rng = mulberry32(seed);
+  if (preferPic && n === 7) {
+    // Rotate through verified pictures on daily boards; fall back to procedural if needed.
+    const idx = Math.floor(rng() * PICTURES_7.length);
+    for (let k = 0; k < PICTURES_7.length; k++) {
+      const pic = PICTURES_7[(idx + k) % PICTURES_7.length];
+      const sol = parseArt(pic.art);
+      const clues = boardClues(sol, n);
+      const res = solveNonogram(n, clues.rows, clues.cols, 2);
+      if (res.count === 1) return { n, sol, ...clues, title: pic.name };
+    }
+  }
+  const density = n <= 5 ? 0.56 : n <= 7 ? 0.54 : 0.55;
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const sol = new Uint8Array(n * n);
+    const symmetric = attempt % 3 === 0;
+    for (let r = 0; r < n; r++) {
+      const colsLim = symmetric ? Math.ceil(n / 2) : n;
+      for (let c = 0; c < colsLim; c++) {
+        // Slight clustering creates cleaner, more readable runs.
+        const nb = (c > 0 && sol[r * n + c - 1] ? 0.14 : 0) + (r > 0 && sol[(r - 1) * n + c] ? 0.14 : 0);
+        const v = rng() < (density - 0.1 + nb) ? 1 : 0;
+        sol[r * n + c] = v;
+        if (symmetric) sol[r * n + (n - 1 - c)] = v;
+      }
+    }
+    // Reject empty or completely full rows/columns.
+    let ok = true;
+    for (let r = 0; r < n && ok; r++) {
+      let s = 0; for (let c = 0; c < n; c++) s += sol[r * n + c];
+      if (s === 0 || s === n) ok = false;
+    }
+    for (let c = 0; c < n && ok; c++) {
+      let s = 0; for (let r = 0; r < n; r++) s += sol[r * n + c];
+      if (s === 0 || s === n) ok = false;
+    }
+    if (!ok) continue;
+    const clues = boardClues(sol, n);
+    const res = solveNonogram(n, clues.rows, clues.cols, 2);
+    if (res.count === 1 && (res.branches <= 1 || attempt > 120)) {
+      return { n, sol, ...clues, title: null };
+    }
+  }
+  // Guaranteed fallback: clean diagonal-plus pattern.
+  const sol = new Uint8Array(n * n);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) sol[r * n + c] = (r === c || r + c === n - 1 || r === 0) ? 1 : 0;
+  return { n, sol, ...boardClues(sol, n), title: null };
+}
+
+// ─────────────────────────────────────────────────
+//  DAILY (changes at local midnight)
+// ─────────────────────────────────────────────────
+const _now = new Date();
+const localDay = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+const DAY_N = localDay(_now) - Date.UTC(2026, 11, 12) / 86400000;   // #1 on 13 Dec 2026
+const KINDS = {
+  daily:  { n: 7, label: 'Daily' },
+  easy:   { n: 5, label: 'Practice · small' },
+  medium: { n: 7, label: 'Practice · medium' },
+  hard:   { n: 10, label: 'Practice · large' },
+};
+
+// ─────────────────────────────────────────────────
+//  STORAGE + AUDIO
+// ─────────────────────────────────────────────────
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+let stats = load('mosaic-stats', { played: 0, streak: 0, maxStreak: 0, lastDay: null, best: null });
+
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SCALE = [0, 2, 4, 7, 9];
+const note = i => 294 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
+const sfx = {
+  fill:  () => tone(480, 0.06, { type: 'sine', vol: 0.05 }),
+  cross: () => tone(280, 0.04, { type: 'square', vol: 0.02 }),
+  clear: () => tone(220, 0.05, { type: 'sine', vol: 0.03, to: 170 }),
+  line:  k  => tone(note(k + 4), 0.16, { type: 'triangle', vol: 0.05 }),
+  clash: () => tone(150, 0.14, { type: 'sawtooth', vol: 0.03, to: 110 }),
+  win:   () => [0, 2, 4, 5, 7, 9].forEach((k, i) => tone(note(k + 5), 0.36, { type: 'sine', vol: 0.07, delay: i * 0.08 })),
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const EMPTY = 0, FILL = 1, CROSS = 2;
+let state = 'menu';   // menu | playing | paused | won
+let B = null;
+let tool = FILL;      // FILL or CROSS
+let cursor = null;
+let hover = -1;
+
+function sameClues(a, b) { return a.length === b.length && a.every((v, i) => v === b[i]); }
+
+function startBoard(kind) {
+  const K = KINDS[kind], daily = kind === 'daily';
+  const seed = daily ? (DAY_N * 2654435761 + 5527) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+  // Daily alternates curated pictures and solver-checked procedural boards.
+  const usePic = daily ? (DAY_N % 2 === 1) : (K.n === 7 && Math.random() < 0.45);
+  const P = generate(K.n, seed, usePic);
+  B = {
+    ...P, kind, daily,
+    cells: new Uint8Array(K.n * K.n),
+    edited: new Uint8Array(K.n * K.n), // 0 clean, 1 revised, 2 clashed
+    undo: [], elapsed: 0, wonT: 0, pop: new Float32Array(K.n * K.n),
+    rowOk: new Array(K.n).fill(false), colOk: new Array(K.n).fill(false),
+    rowBad: new Array(K.n).fill(false), colBad: new Array(K.n).fill(false),
+  };
+  if (daily) {
+    const saved = load('mosaic-daily', null);
+    if (saved && saved.day === DAY_N && saved.cells && saved.cells.length === K.n * K.n) {
+      B.cells = Uint8Array.from(saved.cells); B.elapsed = saved.elapsed; B.alreadyDone = saved.done;
+      if (Array.isArray(saved.edited) && saved.edited.length === K.n * K.n) B.edited = Uint8Array.from(saved.edited);
+    }
+  }
+  cursor = null; hover = -1;
+  check(true);
+  if (B.alreadyDone) { state = 'won'; B.wonT = 5; showWon(); return; }
+  state = 'playing';
+  document.body.classList.add('playing');
+  document.getElementById('new-btn').style.display = daily ? 'none' : '';
+  hideCard();
+}
+
+function saveDaily(done = false) {
+  if (!B || !B.daily) return;
+  if (!done && (state === 'won' || B.alreadyDone)) return;
+  save('mosaic-daily', { day: DAY_N, cells: Array.from(B.cells), edited: Array.from(B.edited), elapsed: B.elapsed, done });
+}
+
+function lineStatus(bits, clue) {
+  const got = cluesFromBits(bits, bits.length);
+  const exact = sameClues(got, clue);
+  const filled = bits.reduce((a, b) => a + b, 0);
+  const need = clue[0] === 0 ? 0 : clue.reduce((a, b) => a + b, 0);
+  const maxRun = Math.max(...got), maxClue = Math.max(...clue);
+  const bad = filled > need || maxRun > maxClue;
+  return { exact, bad };
+}
+
+function check(quiet = false) {
+  const n = B.n;
+  const rowOk = [], colOk = [], rowBad = [], colBad = [];
+  for (let r = 0; r < n; r++) {
+    const bits = []; for (let c = 0; c < n; c++) bits.push(B.cells[r * n + c] === FILL ? 1 : 0);
+    const st = lineStatus(bits, B.rows[r]);
+    rowOk[r] = st.exact; rowBad[r] = st.bad;
+  }
+  for (let c = 0; c < n; c++) {
+    const bits = []; for (let r = 0; r < n; r++) bits.push(B.cells[r * n + c] === FILL ? 1 : 0);
+    const st = lineStatus(bits, B.cols[c]);
+    colOk[c] = st.exact; colBad[c] = st.bad;
+  }
+  const newBad = !quiet && (rowBad.some((v, i) => v && !B.rowBad[i]) || colBad.some((v, i) => v && !B.colBad[i]));
+  const newOk = !quiet && (rowOk.filter((v, i) => v && !B.rowOk[i]).length + colOk.filter((v, i) => v && !B.colOk[i]).length);
+  if (newBad) {
+    for (let r = 0; r < n; r++) if (rowBad[r] && !B.rowBad[r]) for (let c = 0; c < n; c++) if (B.cells[r * n + c] === FILL) B.edited[r * n + c] = 2;
+    for (let c = 0; c < n; c++) if (colBad[c] && !B.colBad[c]) for (let r = 0; r < n; r++) if (B.cells[r * n + c] === FILL) B.edited[r * n + c] = 2;
+  }
+  B.rowOk = rowOk; B.colOk = colOk; B.rowBad = rowBad; B.colBad = colBad;
+  if (newBad) sfx.clash();
+  else if (newOk) sfx.line(rowOk.filter(Boolean).length + colOk.filter(Boolean).length);
+  if (!quiet && state === 'playing' && rowOk.every(Boolean) && colOk.every(Boolean)) win();
+}
+
+function setCell(i, v, record = true) {
+  if (state !== 'playing' || B.cells[i] === v) return;
+  if (record) {
+    B.undo.push(B.cells.slice());
+    if (B.undo.length > 300) B.undo.shift();
+  }
+  if (B.cells[i] === FILL && v !== FILL) B.edited[i] = Math.max(B.edited[i], 1);
+  B.cells[i] = v;
+  B.pop[i] = 1;
+  if (v === FILL) sfx.fill(); else if (v === CROSS) sfx.cross(); else sfx.clear();
+  check();
+  saveDaily(false);
+}
+
+function undo() {
+  if (state !== 'playing' || !B.undo.length) return;
+  const prev = B.undo.pop();
+  for (let i = 0; i < B.cells.length; i++) if (B.cells[i] === FILL && prev[i] !== FILL) B.edited[i] = Math.max(B.edited[i], 1);
+  B.cells = prev; sfx.clear(); check(true); saveDaily(false);
+}
+
+function clearAll() {
+  if (state !== 'playing' || !B.cells.some(Boolean)) return;
+  B.undo.push(B.cells.slice());
+  for (let i = 0; i < B.cells.length; i++) if (B.cells[i] === FILL) B.edited[i] = Math.max(B.edited[i], 1);
+  B.cells = new Uint8Array(B.n * B.n); sfx.clear(); check(true); saveDaily(false);
+}
+
+function win() {
+  state = 'won';
+  B.wonT = 0;
+  sfx.win();
+  if (B.daily) {
+    saveDaily(true);
+    stats.played++;
+    stats.streak = stats.lastDay === DAY_N - 1 ? stats.streak + 1 : 1;
+    stats.lastDay = DAY_N;
+    stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+    B.fastest = stats.best === null || B.elapsed < stats.best;
+    if (B.fastest) stats.best = B.elapsed;
+    save('mosaic-stats', stats);
+  }
+  setTimeout(showWon, 1500);
+}
+
+// ─────────────────────────────────────────────────
+//  LAYOUT + DRAW
+// ─────────────────────────────────────────────────
+function layout() {
+  const n = B.n;
+  const maxRC = Math.max(...B.rows.map(r => r.length));
+  const maxCC = Math.max(...B.cols.map(c => c.length));
+  const top = 96, bottom = 84;
+  const clueScale = n >= 10 ? 0.42 : 0.48;
+  const availW = W - 28, availH = H - top - bottom;
+  const cs = Math.floor(Math.min(availW / (n + maxRC * clueScale + 0.5), availH / (n + maxCC * clueScale + 0.5), 54));
+  const lw = Math.round(maxRC * cs * clueScale + cs * 0.42);
+  const th = Math.round(maxCC * cs * clueScale + cs * 0.42);
+  const totalW = lw + cs * n, totalH = th + cs * n;
+  const ox = Math.round((W - totalW) / 2);
+  const oy = Math.round(top + (availH - totalH) / 2);
+  return { cs, x0: ox + lw, y0: oy + th, lw, th };
+}
+
+function update(dt) {
+  if (!B) return;
+  if (state === 'playing') B.elapsed += dt;
+  if (state === 'won') B.wonT += dt;
+  for (let i = 0; i < B.pop.length; i++) if (B.pop[i] > 0) B.pop[i] = Math.max(0, B.pop[i] - dt * 6);
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+  if (!B) return;
+  const { cs, x0, y0, lw, th } = layout(), n = B.n;
+  const wave = state === 'won' ? B.wonT * 9 : -99;
+  const actIdx = cursor !== null ? cursor : hover;
+  const actR = actIdx >= 0 ? (actIdx / n) | 0 : -1;
+  const actC = actIdx >= 0 ? actIdx % n : -1;
+
+  // Board backdrop.
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  rr(x0 - 4, y0 - 4, cs * n + 8, cs * n + 8, 12); ctx.fill();
+
+  // Active row/column crosshair band.
+  if (state === 'playing' && actR >= 0) {
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    rr(x0 - lw, y0 + actR * cs, lw + cs * n, cs, 6); ctx.fill();
+    rr(x0 + actC * cs, y0 - th, cs, th + cs * n, 6); ctx.fill();
+  }
+
+  // Row and column clues.
+  const cf = Math.max(10, Math.round(cs * 0.34));
+  ctx.font = `700 ${cf}px "Space Grotesk", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const gap = cf * 1.18;
+  for (let r = 0; r < n; r++) {
+    const cl = B.rows[r], cy = y0 + r * cs + cs / 2;
+    ctx.fillStyle = B.rowBad[r] ? '#E05A4F' : B.rowOk[r] ? '#7BC47F' : r === actR ? '#F9FAFB' : 'rgba(249,250,251,0.72)';
+    for (let k = 0; k < cl.length; k++) {
+      const rx = x0 - 10 - (cl.length - 1 - k) * gap - cf * 0.3;
+      ctx.fillText(String(cl[k]), rx, cy);
+    }
+  }
+  for (let c = 0; c < n; c++) {
+    const cl = B.cols[c], cx = x0 + c * cs + cs / 2;
+    ctx.fillStyle = B.colBad[c] ? '#E05A4F' : B.colOk[c] ? '#7BC47F' : c === actC ? '#F9FAFB' : 'rgba(249,250,251,0.72)';
+    for (let k = 0; k < cl.length; k++) {
+      const ry = y0 - 10 - (cl.length - 1 - k) * gap - cf * 0.3;
+      ctx.fillText(String(cl[k]), cx, ry);
+    }
+  }
+  ctx.textBaseline = 'alphabetic';
+
+  // Cells.
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n, y = (i / n) | 0, px = x0 + x * cs, py = y0 + y * cs, v = B.cells[i];
+    const s = 1 + 0.14 * Math.sin(B.pop[i] * Math.PI);
+    const glow = Math.max(0, 1 - Math.abs(wave - (x + y)) / 2.2);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    rr(px + 1.5, py + 1.5, cs - 3, cs - 3, Math.max(3, cs * 0.12)); ctx.fill();
+
+    if (v === FILL) {
+      const pad = 2.5 - (s - 1) * cs * 0.35;
+      ctx.fillStyle = state === 'won'
+        ? mix('#3A8F72', '#E8C25A', 0.28 + 0.55 * glow)
+        : (B.rowBad[y] || B.colBad[x]) ? '#C8572E' : '#49A887';
+      rr(px + pad, py + pad, cs - pad * 2, cs - pad * 2, Math.max(4, cs * 0.16)); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      rr(px + pad + 1, py + pad + 1, cs - (pad + 1) * 2, Math.max(2, (cs - pad * 2) * 0.22), 3); ctx.fill();
+    } else if (v === CROSS && state !== 'won') {
+      const cx = px + cs / 2, cy = py + cs / 2, r = cs * 0.14 * s;
+      ctx.strokeStyle = 'rgba(156,163,175,0.58)'; ctx.lineWidth = Math.max(1.5, cs * 0.05); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke();
+    }
+  }
+
+  // 5-cell guide lines on larger boards (7×7 / 10×10).
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5;
+  for (let k = 5; k < n; k += 5) {
+    ctx.beginPath(); ctx.moveTo(x0 + k * cs, y0); ctx.lineTo(x0 + k * cs, y0 + cs * n); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, y0 + k * cs); ctx.lineTo(x0 + cs * n, y0 + k * cs); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1.5;
+  rr(x0, y0, cs * n, cs * n, 6); ctx.stroke();
+
+  if (cursor !== null && state === 'playing') {
+    ctx.strokeStyle = 'rgba(249,250,251,0.92)'; ctx.lineWidth = 2;
+    rr(x0 + (cursor % n) * cs + 2, y0 + ((cursor / n) | 0) * cs + 2, cs - 4, cs - 4, 5); ctx.stroke();
+  }
+
+  // HUD.
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F9FAFB';
+  ctx.font = '700 22px "Fraunces", Georgia, serif';
+  ctx.fillText(B.daily ? `Mosaic #${DAY_N}` : KINDS[B.kind].label, W / 2, 42);
+  ctx.font = '500 12px "Space Grotesk", sans-serif';
+  ctx.fillStyle = 'rgba(156,163,175,0.9)';
+  const okLines = B.rowOk.filter(Boolean).length + B.colOk.filter(Boolean).length;
+  ctx.fillText(`${okLines} / ${n * 2} lines · ${fmtTime(B.elapsed)}`, W / 2, 64);
+  if (state === 'playing' && !B.cells.some(Boolean)) {
+    ctx.fillStyle = '#E8C25A';
+    ctx.fillText('Numbers show consecutive filled blocks · drag to paint, right-click or × to rule out', W / 2, 84);
+  } else if (state === 'playing' && (B.rowBad.some(Boolean) || B.colBad.some(Boolean))) {
+    ctx.fillStyle = '#E8806E';
+    ctx.fillText('Red lines have too many filled cells or too long a run', W / 2, 84);
+  }
+}
+
+function fmtTime(s) { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function mix(a, b, k) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * k)).join(',')})`;
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS + SHARE
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+function showMenu() {
+  state = 'menu';
+  document.body.classList.remove('playing');
+  if (!B || B.kind !== 'demo') {
+    const P = generate(7, 17, true);
+    B = { ...P, kind: 'demo', daily: false, cells: Uint8Array.from(P.sol), edited: new Uint8Array(49), undo: [], elapsed: 0, wonT: 0, pop: new Float32Array(49), rowOk: new Array(7).fill(true), colOk: new Array(7).fill(true), rowBad: new Array(7).fill(false), colBad: new Array(7).fill(false) };
+  }
+  const saved = load('mosaic-daily', null);
+  const doneToday = saved && saved.day === DAY_N && saved.done;
+  const inProgress = saved && saved.day === DAY_N && !saved.done && saved.cells && saved.cells.some(Boolean);
+  showCard(`
+    <h1>Mos<em>aic</em></h1>
+    <p class="sub">Fill cells to match each row and column's run-length clues. Every board has exactly one solution, checked by a solver.</p>
+    <div class="modes">
+      <button class="mode daily" data-k="daily"><span><b>Daily #${DAY_N}</b><small>Same board for everyone today · ${KINDS.daily.n}×${KINDS.daily.n}</small></span><span>${doneToday ? `done · ${fmtTime(saved.elapsed)}` : inProgress ? 'continue' : 'play'}</span></button>
+      <button class="mode" data-k="easy"><span><b>Practice · small</b><small>5×5</small></span><span>→</span></button>
+      <button class="mode" data-k="medium"><span><b>Practice · medium</b><small>7×7</small></span><span>→</span></button>
+      <button class="mode" data-k="hard"><span><b>Practice · large</b><small>10×10</small></span><span>→</span></button>
+    </div>
+    ${stats.played ? `<div class="lines"><div><span>Dailies solved</span><span>${stats.played}</span></div><div><span>Fastest</span><span>${fmtTime(stats.best)}</span></div><div><span>Streak</span><span>${stats.streak} (best ${stats.maxStreak})</span></div></div>` : ''}
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startBoard(el.dataset.k); }));
+  card.insertAdjacentHTML('beforeend', `<p class="hint">Drag to fill or rule out · Right-click always crosses · Keys: arrows, Space fills, X crosses, U undo, P pause</p>`);
+}
+
+// Spoiler-free n×n solve grid (clean vs revised vs clashed; never leaks the picture).
+function shareGrid() {
+  const n = B.n, rows = [];
+  for (let r = 0; r < n; r++) {
+    let row = '';
+    for (let c = 0; c < n; c++) {
+      const m = B.edited[r * n + c];
+      row += m === 2 ? '🟧' : m === 1 ? '🟨' : '🟩';
+    }
+    rows.push(row);
+  }
+  return rows.join('\n');
+}
+
+function showWon() {
+  if (state !== 'won') return;
+  const grid = shareGrid();
+  const clean = !B.edited.some(Boolean);
+  const url = location.protocol.startsWith('http') ? `\n${location.href.split(/[?#]/)[0]}` : '';
+  const shareTxt = `🧩 Mosaic #${DAY_N} · ${B.n}×${B.n}\n⏱ ${fmtTime(B.elapsed)}${clean ? ' · clean ⭐' : ''}\n${grid}${url}`;
+  const buttons = B.daily
+    ? [{ label: 'Share', run: () => share(shareTxt) }, { label: 'Practice', ghost: true, run: () => startBoard('medium') }, { label: 'Menu', ghost: true, run: showMenu }]
+    : [{ label: 'New board', run: () => startBoard(B.kind) }, { label: 'Menu', ghost: true, run: showMenu }];
+  showCard(`
+    ${B.fastest && stats.played > 1 ? '<div class="new">FASTEST YET</div>' : clean ? '<div class="new">CLEAN SOLVE</div>' : ''}
+    <h1>${B.daily ? `Daily #${DAY_N}` : B.title || 'Revealed'}</h1>
+    <div class="big">${fmtTime(B.elapsed)}</div>
+    <p class="sub">${B.title ? `Picture: ${B.title}` : 'every clue matched'}</p>
+    ${B.daily ? `<div class="share-grid" aria-hidden="true">${grid}</div>` : ''}
+    ${B.daily ? `<div class="lines"><div><span>Streak</span><span>${stats.streak}</span></div><div><span>Next board</span><span id="countdown">${countdown()}</span></div></div>` : ''}
+  `, buttons);
+}
+
+function countdown() {
+  const d = new Date(), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), s = Math.floor((next - d) / 1000);
+  return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
+}
+function copyText(text, done) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      if (document.execCommand('copy')) done();
+      ta.remove();
+    } catch {}
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
+function share(text) {
+  const done = () => {
+    const b = [...card.querySelectorAll('.btn')][0];
+    if (!b) return;
+    b.textContent = 'Copied!';
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.textContent = 'Share'; }, 2500);
+  };
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    navigator.share({ text }).catch(err => { if (err?.name !== 'AbortError') copyText(text, done); });
+  } else copyText(text, done);
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  state = 'paused'; drag = null; saveDaily(false);
+  showCard(`<h1>Paused</h1><p class="sub">${fmtTime(B.elapsed)}</p>`, [
+    { label: 'Resume', run: resume }, { label: 'Menu', ghost: true, run: showMenu },
+  ]);
+}
+function resume() { if (state !== 'paused') return; state = 'playing'; hideCard(); }
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function cellAt(px, py) {
+  const { cs, x0, y0 } = layout();
+  const x = Math.floor((px - x0) / cs), y = Math.floor((py - y0) / cs);
+  return x < 0 || y < 0 || x >= B.n || y >= B.n ? -1 : y * B.n + x;
+}
+
+const modeBtn = document.getElementById('mode-btn');
+function setTool(t) {
+  tool = t;
+  modeBtn.textContent = tool === FILL ? '■ Fill' : '× Cross';
+  modeBtn.classList.toggle('on', tool === FILL);
+  modeBtn.classList.toggle('cross-on', tool === CROSS);
+}
+
+let drag = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); e.preventDefault();
+  if (state !== 'playing') return;
+  const i = cellAt(e.clientX, e.clientY);
+  if (i < 0) return;
+  cursor = null; hover = i;
+  const wantTool = e.button === 2 ? CROSS : tool;
+  const cur = B.cells[i];
+  const to = cur === wantTool ? EMPTY : wantTool;
+  B.undo.push(B.cells.slice());
+  if (B.undo.length > 300) B.undo.shift();
+  drag = { id: e.pointerId, to, from: cur };
+  setCell(i, to, false);
+});
+canvas.addEventListener('pointermove', e => {
+  if (state !== 'playing') return;
+  const i = cellAt(e.clientX, e.clientY);
+  hover = i;
+  if (!drag || drag.id !== e.pointerId || i < 0) return;
+  const cur = B.cells[i];
+  // Don't overwrite filled cells when dragging crosses (and vice versa).
+  if (drag.to === EMPTY) {
+    if (cur === drag.from) setCell(i, EMPTY, false);
+  } else if (cur === EMPTY) {
+    setCell(i, drag.to, false);
+  }
+});
+const endDrag = () => { drag = null; };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerleave', () => { hover = -1; });
+
+modeBtn.addEventListener('click', e => { e.currentTarget.blur(); setTool(tool === FILL ? CROSS : FILL); });
+document.getElementById('undo-btn').addEventListener('click', e => { e.currentTarget.blur(); undo(); });
+document.getElementById('clear-btn').addEventListener('click', e => { e.currentTarget.blur(); clearAll(); });
+document.getElementById('new-btn').addEventListener('click', e => { e.currentTarget.blur(); if (B && !B.daily && state === 'playing') startBoard(B.kind); });
+document.getElementById('menu-btn').addEventListener('click', e => { e.currentTarget.blur(); saveDaily(false); showMenu(); });
+
+window.addEventListener('keydown', e => {
+  ensureAudio();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
+  if (e.code === 'KeyM') { toggleMute(); return; }
+  if (state !== 'playing') return;
+  const n = B.n;
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+  if (mv) {
+    e.preventDefault();
+    if (cursor === null) { cursor = 0; return; }
+    const x = Math.max(0, Math.min(n - 1, cursor % n + mv[0])), y = Math.max(0, Math.min(n - 1, ((cursor / n) | 0) + mv[1]));
+    cursor = y * n + x; return;
+  }
+  if (e.code === 'KeyU' || e.code === 'KeyZ') { e.preventDefault(); undo(); return; }
+  if (e.code === 'KeyT') { setTool(tool === FILL ? CROSS : FILL); return; }
+  if (cursor === null) return;
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); setCell(cursor, B.cells[cursor] === FILL ? EMPTY : FILL); }
+  else if (e.code === 'KeyX') setCell(cursor, B.cells[cursor] === CROSS ? EMPTY : CROSS);
+  else if (e.code === 'Backspace' || e.code === 'Delete') setCell(cursor, EMPTY);
+});
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('pagehide', () => saveDaily(false));
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000, dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  try {
+    update(dt); draw();
+    const cd = document.getElementById('countdown');
+    if (cd && Math.floor(t) !== Math.floor(t - dt)) cd.textContent = countdown();
+  } catch (err) { console.error(err); }
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -763,7 +763,8 @@ function log(html, cls = '') {
 // ─────────────────────────────────────────────────
 //  AUDIO (light)
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() { if (AC) { if (AC.state === 'suspended') AC.resume(); return; } try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
 function tone(freq, dur, { type = 'triangle', vol = 0.08, delay = 0 } = {}) {
   if (!AC || muted) return;
@@ -825,7 +826,7 @@ window.addEventListener('keydown', e => {
   ensureAudio();
   if (!overlay.classList.contains('hidden')) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { showMenu(); return; }
-  if (e.code === 'KeyM') { muted = !muted; return; }
+  if (e.code === 'KeyM') { toggleMute(); return; }
   if (e.code === 'Space' && !waitingYou) { e.preventDefault(); if (!spaceFast) { spaceFast = true; speed *= 4; } return; }
   if (!waitingYou) return;
   const L = legal();

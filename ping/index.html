@@ -170,7 +170,8 @@ resize();
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) return;
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -578,7 +579,7 @@ window.addEventListener('keydown', e => {
     else if (state === 'paused') resume();
   }
   if (k === 'p' || k === 'Escape') { if (state === 'paused') resume(); else showPause(); }
-  if (k === 'm') muted = !muted;
+  if (k === 'm') toggleMute();
 });
 window.addEventListener('keyup', e => {
   held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); syncKeys();

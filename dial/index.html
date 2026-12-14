@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A2E">
+  <title>Dial</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,700;1,9..144,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #1A1A2E; --orange: #C8572E; --yellow: #C99A30; --gold: #E8C25A;
+      --green: #3A8F72; --indigo: #6366F1; --pink: #B85C8A; --muted: #9CA3AF;
+      --surface: rgba(255,255,255,0.05); --border: rgba(255,255,255,0.09); --text: #F9FAFB;
+    }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif;
+      overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100svh; }
+    .back {
+      position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: 14px;
+      color: var(--muted); text-decoration: none; font-size: 0.8rem; z-index: 20;
+    }
+    .back:hover { color: var(--text); }
+    .top-right {
+      position: fixed; top: max(10px, env(safe-area-inset-top, 0px)); right: 14px;
+      display: none; gap: 10px; z-index: 20; align-items: center;
+    }
+    body.playing .top-right { display: flex; }
+    .pill-btn {
+      font: inherit; color: var(--muted); cursor: pointer; border: 1px solid var(--border);
+      background: rgba(26,26,46,0.85); border-radius: 999px; padding: 6px 12px;
+      font-size: 0.78rem; font-weight: 600;
+    }
+    .pill-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
+
+    #hud {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      top: max(12px, env(safe-area-inset-top, 0px));
+      display: none; flex-direction: column; align-items: center; gap: 6px;
+      z-index: 5; pointer-events: none; width: min(560px, calc(100vw - 140px)); text-align: center;
+    }
+    body.playing #hud { display: flex; }
+    .scores {
+      display: flex; gap: 10px; align-items: center; justify-content: center;
+      font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+    .badge {
+      padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); transition: border-color 0.2s, color 0.2s, background 0.2s;
+    }
+    .badge.t0.on { border-color: rgba(232,194,90,0.65); background: rgba(232,194,90,0.14); color: var(--gold); }
+    .badge.t1.on { border-color: rgba(123,126,245,0.7); background: rgba(99,102,241,0.18); color: #C2C4FF; }
+    .badge.coop { border-color: rgba(232,194,90,0.45); color: var(--text); }
+    .phase-line { font-size: 0.82rem; color: var(--muted); }
+    .phase-line b { color: var(--text); }
+
+    #spectrum {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(108px, calc(env(safe-area-inset-bottom, 0px) + 104px));
+      width: min(620px, calc(100vw - 24px));
+      display: none; align-items: stretch; justify-content: space-between; gap: 10px;
+      z-index: 6; pointer-events: none;
+    }
+    body.playing #spectrum { display: flex; }
+    .pole {
+      flex: 1; padding: 0.72rem 0.9rem; border-radius: 14px;
+      background: rgba(255,255,255,0.055); border: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .pole.left { text-align: left; border-left: 3px solid var(--orange); }
+    .pole.right { text-align: right; border-right: 3px solid var(--indigo); }
+    .pole small { font-size: 0.64rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+    .pole b { font-family: 'Fraunces', Georgia, serif; font-size: clamp(0.95rem, 2.7vw, 1.2rem); line-height: 1.15; }
+    .clue-pill {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(186px, calc(env(safe-area-inset-bottom, 0px) + 182px));
+      z-index: 6; pointer-events: none; display: none;
+      padding: 6px 16px; border-radius: 999px;
+      background: rgba(232,194,90,0.14); border: 1px solid rgba(232,194,90,0.45);
+      color: var(--gold); font-size: 0.88rem; font-weight: 600; max-width: calc(100vw - 32px);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .clue-pill.on { display: block; }
+
+    #actions {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: max(18px, env(safe-area-inset-bottom, 0px));
+      display: none; flex-direction: column; align-items: center; gap: 8px;
+      width: min(520px, calc(100vw - 24px)); z-index: 8;
+    }
+    body.playing #actions { display: flex; }
+    .clue-input {
+      width: min(320px, 100%); padding: 0.55rem 0.9rem; border-radius: 999px;
+      border: 1px solid var(--border); background: rgba(26,26,46,0.92);
+      color: var(--text); font: inherit; font-size: 0.86rem; text-align: center;
+      outline: none; user-select: text; -webkit-user-select: text;
+    }
+    .clue-input:focus { border-color: rgba(232,194,90,0.65); }
+    .clue-input::placeholder { color: rgba(156,163,175,0.65); }
+    .act-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+    .btn {
+      padding: 0.72rem 1.55rem; border-radius: 999px; border: none; background: #E0B748;
+      color: #241B05; font: inherit; font-weight: 700; font-size: 0.92rem; cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn.ghost {
+      background: rgba(26,26,46,0.88); border: 1px solid var(--border);
+      color: var(--text); font-weight: 600;
+    }
+    .btn.orange { background: var(--orange); color: var(--text); }
+
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(26,26,46,0.66); backdrop-filter: blur(4px); z-index: 30;
+    }
+    #overlay.hidden { display: none; }
+    .card {
+      position: relative; width: min(390px, 100%); background: rgba(26,26,46,0.97);
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.8rem 1.5rem 1.5rem;
+      text-align: center; overflow: hidden auto; max-height: calc(100svh - 32px);
+    }
+    .card::before {
+      content: ''; position: absolute; width: 260px; height: 260px; top: -130px; right: -100px;
+      background: var(--yellow); border-radius: 50%; filter: blur(80px); opacity: 0.24; pointer-events: none;
+    }
+    .card h1 { font-family: 'Fraunces', Georgia, serif; font-size: 2.3rem; letter-spacing: -0.01em; margin-bottom: 0.3rem; }
+    .card h1 em { font-style: italic; font-weight: 400; color: var(--gold); }
+    .sub { color: var(--muted); font-size: 0.88rem; line-height: 1.45; margin-bottom: 1.2rem; }
+    .big { font-family: 'Fraunces', Georgia, serif; font-size: 3.1rem; line-height: 1; margin: 0.2rem 0 0.4rem; }
+    .new { color: var(--gold); font-weight: 700; font-size: 0.78rem; letter-spacing: 0.12em; margin-bottom: 0.5rem; }
+    .modes { display: grid; gap: 8px; margin-bottom: 1.1rem; }
+    .mode {
+      display: flex; justify-content: space-between; align-items: center; text-align: left;
+      padding: 0.85rem 1rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font: inherit; cursor: pointer;
+    }
+    .mode:hover { border-color: rgba(232,194,90,0.6); }
+    .mode.primary { border-color: rgba(232,194,90,0.42); background: rgba(232,194,90,0.08); }
+    .mode b { font-size: 1rem; }
+    .mode small { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+    .mode span:last-child { color: var(--muted); font-size: 0.8rem; margin-left: 10px; }
+    .lines { display: grid; gap: 0.35rem; margin: 0 0 1.2rem; font-size: 0.9rem; }
+    .lines div { display: flex; justify-content: space-between; color: var(--muted); }
+    .lines div span:last-child { color: var(--text); font-weight: 600; }
+    .btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; }
+    .hint { margin-top: 0.9rem; font-size: 0.72rem; color: var(--muted); line-height: 1.45; }
+
+    @media (max-width: 520px) {
+      #spectrum { bottom: max(100px, calc(env(safe-area-inset-bottom, 0px) + 96px)); }
+      .pole { padding: 0.55rem 0.7rem; }
+      .clue-pill { bottom: max(170px, calc(env(safe-area-inset-bottom, 0px) + 166px)); }
+    }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a class="back" href="../index.html">← arcade</a>
+<div class="top-right">
+  <button class="pill-btn" id="mute-btn" title="Mute (M)">🔊</button>
+  <button class="pill-btn" id="menu-btn" title="Menu (Esc)">Menu</button>
+</div>
+<div id="hud">
+  <div class="scores" id="scores"></div>
+  <div class="phase-line" id="phase-line"></div>
+</div>
+<div class="clue-pill" id="clue-pill"></div>
+<div id="spectrum">
+  <div class="pole left"><small>← Left</small><b id="pole-l"></b></div>
+  <div class="pole right"><small>Right →</small><b id="pole-r"></b></div>
+</div>
+<div id="actions"></div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+// ─────────────────────────────────────────────────
+//  SPECTRA  (curated opposites that spark table debate)
+// ─────────────────────────────────────────────────
+const SPECTRA = [
+  ['Hot', 'Cold'],
+  ['Guilty Pleasure', 'Masterpiece'],
+  ['Underrated', 'Overrated'],
+  ['Cheap', 'Priceless'],
+  ['Snack', 'Full Meal'],
+  ['Normal Pet', 'Weird Pet'],
+  ['Bad First Date', 'Best First Date'],
+  ['Useless Superpower', 'God-Tier Superpower'],
+  ['Tastes Better Cold', 'Tastes Better Hot'],
+  ['Villain', 'Hero'],
+  ['Safe', 'Dangerous'],
+  ['Quiet', 'Loud'],
+  ['Looks Easy, Is Hard', 'Looks Hard, Is Easy'],
+  ['Forgivable', 'Unforgivable'],
+  ['Niche', 'Mainstream'],
+  ['Retro', 'Futuristic'],
+  ['Chaotic', 'Orderly'],
+  ['Sad Song', 'Hype Song'],
+  ['Overpriced', 'Worth Every Penny'],
+  ['Pure Luck', 'Pure Skill'],
+  ['Crime Against Pizza', 'Great Pizza Topping'],
+  ['Trash', 'High Art'],
+  ['Boring', 'Thrilling'],
+  ['Healthy', 'Unhealthy'],
+  ['Dry', 'Wet'],
+  ['Fragile', 'Indestructible'],
+  ['Smart', 'Ridiculous'],
+  ['Easy to Spell', 'Impossible to Spell'],
+  ['Small', 'Enormous'],
+  ['Soft', 'Hard'],
+  ['Slow', 'Fast'],
+  ['Scary', 'Cute'],
+  ['Old-School', 'Trendy'],
+  ['Necessary', 'Pointless'],
+  ['Awkward', 'Smooth'],
+  ['Forgettable', 'Iconic'],
+  ['Bad Gift', 'Dream Gift'],
+  ['Hated by Kids', 'Loved by Kids'],
+  ['Morning Thing', 'Late-Night Thing'],
+  ['Summer Vibe', 'Winter Vibe'],
+  ['Indoor Activity', 'Outdoor Activity'],
+  ['Relaxing', 'Stressful'],
+  ['Messy', 'Spotless'],
+  ['Sweet', 'Savory'],
+  ['Spicy', 'Mild'],
+  ['Famous', 'Obscure'],
+  ['Real', 'Fake'],
+  ['Temporary', 'Forever'],
+  ['Rude', 'Polite'],
+  ['Uncomfortable', 'Cozy'],
+  ['Worst Chore', 'Satisfying Chore'],
+  ['Bad Movie', 'Cinema'],
+  ['Easy to Lose', 'Hard to Lose'],
+  ['Smells Terrible', 'Smells Amazing'],
+  ['Requires Patience', 'Instant Gratification'],
+  ['Better Alone', 'Better in a Group'],
+  ['Embarrassing', 'Flex'],
+  ['Beginner', 'Expert'],
+  ['Natural', 'Artificial'],
+  ['Everyday', 'Once in a Lifetime'],
+  ['Low Stakes', 'High Stakes'],
+  ['Serious', 'Goofy'],
+  ['Crunchy', 'Chewy'],
+  ['Harmless Lie', 'Massive Betrayal'],
+  ['Weak', 'Powerful'],
+  ['Plain', 'Fancy'],
+  ['Annoying', 'Charming'],
+  ['Worst Weather', 'Best Weather'],
+  ['Underdressed', 'Overdressed'],
+  ['Short', 'Endless'],
+  ['Dark', 'Bright'],
+  ['Common Name', 'Unusual Name'],
+  ['Useless in Survival', 'Essential in Survival'],
+  ['Fad', 'Timeless'],
+  ['Bad Advice', 'Life-Changing Advice'],
+  ['Tacky', 'Classy'],
+  ['Easy to Break', 'Built Like a Tank'],
+  ['Bad Supervillain Name', 'Great Supervillain Name'],
+  ['Guilty', 'Innocent'],
+  ['Needs Ketchup', 'Ruined by Ketchup'],
+  ['Terrible Roommate', 'Dream Roommate'],
+  ['Tourist Trap', 'Hidden Gem'],
+];
+
+// ─────────────────────────────────────────────────
+//  AUDIO
+// ─────────────────────────────────────────────────
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() {
+  muted = !muted;
+  try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {}
+  const b = document.getElementById('mute-btn');
+  if (b) b.textContent = muted ? '🔇' : '🔊';
+}
+function ensureAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function tone(freq, dur, { type = 'triangle', vol = 0.08, to = null, delay = 0 } = {}) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  tick:    v => tone(260 + v * 2.4, 0.028, { type: 'triangle', vol: 0.032 }),
+  shutter: open => tone(open ? 220 : 380, 0.18, { type: 'sine', vol: 0.055, to: open ? 440 : 190 }),
+  lock:    () => { tone(440, 0.07, { type: 'triangle', vol: 0.07 }); tone(587, 0.09, { type: 'sine', vol: 0.05, delay: 0.04 }); },
+  miss:    () => { tone(210, 0.22, { type: 'sawtooth', vol: 0.04, to: 140 }); tone(155, 0.28, { type: 'triangle', vol: 0.05, to: 115, delay: 0.14 }); },
+  score:   pts => {
+    const notes = pts === 4 ? [523, 659, 784, 1047, 1319] : pts === 3 ? [440, 554, 659, 880] : [392, 494, 587];
+    notes.forEach((f, i) => tone(f, 0.32, { type: 'sine', vol: 0.075, delay: i * 0.075 }));
+  },
+};
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Angles run from -PI (left) to 0 (right), mapped to 0..100 along the semicircle.
+// Half-widths in 0..100 units for 4, 3, and 2 points.
+const BAND4 = 2.6, BAND3 = 7.4, BAND2 = 12.6;
+const WIN_TEAM = 10;
+const COOP_ROUNDS = 7;
+
+let state = 'menu';       // menu | ready | peek | guess | revealing | reveal | over
+let mode = 'teams';       // teams | coop
+let deck = [], deckIdx = 0;
+let round = 1, team = 0, scores = [0, 0], coopScore = 0;
+let pair = SPECTRA[0];
+let target = 50;          // 8..92
+let dial = 50;            // 0..100
+let clue = '';
+let lastPts = 0;
+let rerolls = 0;
+let shutter = 0;          // 0 = closed, 1 = open
+let shutterGoal = 0;
+let parts = [];
+let history = [];
+let dragging = false, lastTickBucket = -1;
+
+function shuffleDeck() {
+  deck = SPECTRA.map(p => Math.random() < 0.5 ? p : [p[1], p[0]]);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  deckIdx = 0;
+}
+function nextPair() {
+  if (deckIdx >= deck.length) shuffleDeck();
+  return deck[deckIdx++];
+}
+
+function pointsFor(guess, tgt) {
+  const d = Math.abs(guess - tgt);
+  if (d <= BAND4) return 4;
+  if (d <= BAND3) return 3;
+  if (d <= BAND2) return 2;
+  return 0;
+}
+
+function startMatch(m) {
+  mode = m;
+  shuffleDeck();
+  round = 1; team = 0; scores = [0, 0]; coopScore = 0; history = [];
+  document.body.classList.add('playing');
+  hideCard();
+  beginRound();
+}
+
+function beginRound() {
+  pair = nextPair();
+  target = 10 + Math.random() * 80;
+  dial = 50;
+  clue = '';
+  rerolls = 0;
+  lastPts = 0;
+  shutter = 0; shutterGoal = 0;
+  state = 'ready';
+  syncUI();
+}
+
+function peekTarget() {
+  state = 'peek';
+  shutterGoal = 1;
+  sfx.shutter(true);
+  syncUI();
+}
+
+function rerollSpectrum() {
+  pair = nextPair();
+  rerolls++;
+  sfx.tick(65);
+  syncUI();
+}
+
+function hideAndPass() {
+  const inp = document.getElementById('clue-input');
+  clue = inp ? inp.value.trim() : '';
+  state = 'guess';
+  shutterGoal = 0;
+  dial = 50;
+  lastTickBucket = Math.round(dial / 2.5);
+  sfx.shutter(false);
+  syncUI();
+}
+
+function lockIn() {
+  if (state !== 'guess') return;
+  state = 'revealing';
+  shutterGoal = 1;
+  sfx.lock();
+  syncUI();
+}
+
+function finishReveal() {
+  state = 'reveal';
+  lastPts = pointsFor(dial, target);
+  if (mode === 'teams') scores[team] += lastPts;
+  else coopScore += lastPts;
+  history.push({ pair, clue, pts: lastPts });
+  if (lastPts > 0) {
+    sfx.score(lastPts);
+    burst(lastPts === 4 ? 36 : 16);
+  } else {
+    sfx.miss();
+  }
+  syncUI();
+}
+
+function nextTurn() {
+  if (mode === 'teams') {
+    if (scores[0] >= WIN_TEAM || scores[1] >= WIN_TEAM) { showOver(); return; }
+    team = 1 - team;
+    round++;
+  } else {
+    if (round >= COOP_ROUNDS) { showOver(); return; }
+    round++;
+  }
+  beginRound();
+}
+
+function burst(n) {
+  const g = dialGeom();
+  const a = valToAngle(target);
+  const cx = g.cx + Math.cos(a) * g.r * 0.72, cy = g.cy + Math.sin(a) * g.r * 0.72;
+  const cols = ['#E8C25A', '#C8572E', '#7BC47F', '#F9FAFB'];
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * Math.PI * 2, spd = 70 + Math.random() * 190;
+    parts.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 40, life: 0.9, max: 0.9, c: cols[i % cols.length] });
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  UI SYNC
+// ─────────────────────────────────────────────────
+const scoresEl = document.getElementById('scores');
+const phaseEl = document.getElementById('phase-line');
+const poleL = document.getElementById('pole-l');
+const poleR = document.getElementById('pole-r');
+const cluePill = document.getElementById('clue-pill');
+const actionsEl = document.getElementById('actions');
+
+function teamLabel(t) { return t === 0 ? 'Amber' : 'Indigo'; }
+
+function syncUI() {
+  poleL.textContent = pair[0];
+  poleR.textContent = pair[1];
+  if (mode === 'teams') {
+    scoresEl.innerHTML = `
+      <span class="badge t0 ${team === 0 ? 'on' : ''}">Amber · ${scores[0]}/${WIN_TEAM}</span>
+      <span class="badge t1 ${team === 1 ? 'on' : ''}">Indigo · ${scores[1]}/${WIN_TEAM}</span>`;
+  } else {
+    scoresEl.innerHTML = `<span class="badge coop">Round ${round}/${COOP_ROUNDS} · Score ${coopScore}</span>`;
+  }
+  cluePill.textContent = clue ? `“${clue}”` : '';
+  cluePill.classList.toggle('on', !!clue && (state === 'guess' || state === 'revealing' || state === 'reveal'));
+
+  const who = mode === 'teams' ? `<b>${teamLabel(team)}</b>` : `<b>Round ${round}</b>`;
+  if (state === 'ready') {
+    phaseEl.innerHTML = `${who} · Hand the device to the clue-giver`;
+    actionsEl.innerHTML = `<div class="act-row"><button class="btn" id="act-main">Peek at target</button></div>`;
+    document.getElementById('act-main').addEventListener('click', () => { ensureAudio(); peekTarget(); });
+  } else if (state === 'peek') {
+    phaseEl.innerHTML = `${who} · Remember the spot, think of one clue, then hide it`;
+    actionsEl.innerHTML = `
+      <input class="clue-input" id="clue-input" maxlength="44" placeholder="Optional: type your clue (or say it aloud)" autocomplete="off">
+      <div class="act-row">
+        <button class="btn ghost" id="act-reroll">New spectrum</button>
+        <button class="btn" id="act-main">Hide &amp; pass →</button>
+      </div>`;
+    document.getElementById('act-reroll').addEventListener('click', () => { ensureAudio(); rerollSpectrum(); });
+    document.getElementById('act-main').addEventListener('click', () => { ensureAudio(); hideAndPass(); });
+    const inp = document.getElementById('clue-input');
+    inp.value = clue;
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { ensureAudio(); hideAndPass(); } });
+  } else if (state === 'guess') {
+    phaseEl.innerHTML = `${who} · Drag the dial where the clue lands`;
+    actionsEl.innerHTML = `<div class="act-row"><button class="btn orange" id="act-main">Lock in guess</button></div>`;
+    document.getElementById('act-main').addEventListener('click', () => { ensureAudio(); lockIn(); });
+  } else if (state === 'revealing') {
+    phaseEl.innerHTML = `${who} · Opening the shutter…`;
+    actionsEl.innerHTML = '';
+  } else if (state === 'reveal') {
+    const verdict = lastPts === 4 ? 'BULLSEYE · +4!' : lastPts === 3 ? 'Close! · +3' : lastPts === 2 ? 'On the edge · +2' : 'Missed · +0';
+    phaseEl.innerHTML = `${who} · <b>${verdict}</b>`;
+    const isEnd = mode === 'teams' ? (scores[0] >= WIN_TEAM || scores[1] >= WIN_TEAM) : round >= COOP_ROUNDS;
+    actionsEl.innerHTML = `<div class="act-row"><button class="btn" id="act-main">${isEnd ? 'See final score' : 'Next round →'}</button></div>`;
+    document.getElementById('act-main').addEventListener('click', () => { ensureAudio(); nextTurn(); });
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  DRAW
+// ─────────────────────────────────────────────────
+function dialGeom() {
+  const topSpace = 92;
+  const botSpace = W < 520 ? 204 : 220;
+  const availH = Math.max(150, H - topSpace - botSpace);
+  const r = Math.min((W - 44) * 0.48, availH * 0.88, 250);
+  const cx = W / 2;
+  const cy = topSpace + (availH + r) / 2 + 4;
+  return { cx, cy, r };
+}
+const valToAngle = v => -Math.PI + (v / 100) * Math.PI;
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#1A1A2E';
+  ctx.fillRect(0, 0, W, H);
+
+  // Ambient blobs.
+  const g1 = ctx.createRadialGradient(W * 0.82, H * 0.12, 0, W * 0.82, H * 0.12, Math.max(W, H) * 0.45);
+  g1.addColorStop(0, 'rgba(201,154,48,0.12)'); g1.addColorStop(1, 'rgba(201,154,48,0)');
+  ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H);
+  const g2 = ctx.createRadialGradient(W * 0.16, H * 0.85, 0, W * 0.16, H * 0.85, Math.max(W, H) * 0.4);
+  g2.addColorStop(0, 'rgba(99,102,241,0.12)'); g2.addColorStop(1, 'rgba(99,102,241,0)');
+  ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+
+  const { cx, cy, r } = dialGeom();
+
+  // Outer brass housing.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 14, Math.PI, 0, false);
+  ctx.closePath();
+  ctx.fillStyle = '#232642';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.11)';
+  ctx.stroke();
+
+  // Inner dial well (clipped to semicircle).
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI, 0, false);
+  ctx.closePath();
+  ctx.clip();
+
+  // Cream/warm slate face.
+  const face = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+  face.addColorStop(0, '#2B2F50');
+  face.addColorStop(1, '#1B1D34');
+  ctx.fillStyle = face;
+  ctx.fillRect(cx - r, cy - r, r * 2, r);
+
+  // Target scoring wedges (visible according to shutter opening).
+  const wedge = (halfW, col) => {
+    const a0 = valToAngle(Math.max(0, target - halfW));
+    const a1 = valToAngle(Math.min(100, target + halfW));
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, a0, a1, false);
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+  };
+  wedge(BAND2, '#3A8F72');
+  wedge(BAND3, '#C8572E');
+  wedge(BAND4, '#E8C25A');
+
+  // Points labels inside wedges when open.
+  if (shutter > 0.2) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (shutter - 0.2) / 0.5);
+    ctx.font = `700 ${Math.max(11, Math.round(r * 0.068))}px "Space Grotesk", sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const labelAt = (offset, txt, col) => {
+      const v = target + offset;
+      if (v < 3 || v > 97) return;
+      const a = valToAngle(v);
+      ctx.fillStyle = col;
+      ctx.fillText(txt, cx + Math.cos(a) * r * 0.78, cy + Math.sin(a) * r * 0.78);
+    };
+    labelAt(0, '4', '#1A1A2E');
+    labelAt(-(BAND4 + BAND3) / 2, '3', '#F9FAFB');
+    labelAt((BAND4 + BAND3) / 2, '3', '#F9FAFB');
+    labelAt(-(BAND3 + BAND2) / 2, '2', '#F9FAFB');
+    labelAt((BAND3 + BAND2) / 2, '2', '#F9FAFB');
+    ctx.restore();
+  }
+
+  // Subtle radial tick marks around rim.
+  for (let i = 0; i <= 20; i++) {
+    const a = valToAngle(i * 5);
+    const major = i % 5 === 0;
+    const r0 = r * (major ? 0.9 : 0.94);
+    ctx.strokeStyle = major ? 'rgba(249,250,251,0.38)' : 'rgba(249,250,251,0.16)';
+    ctx.lineWidth = major ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    ctx.stroke();
+  }
+
+  // Mechanical shutter doors sliding open from center.
+  if (shutter < 0.999) {
+    const closeFrac = 1 - shutter;
+    const halfSpan = Math.PI * 0.5 * closeFrac;
+    const drawDoor = (startA, endA) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r + 2, startA, endA, false);
+      ctx.closePath();
+      ctx.fillStyle = '#262A48';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(232,194,90,0.32)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    };
+    // Left half closes from -PI toward -PI/2; right half closes from 0 toward -PI/2.
+    drawDoor(-Math.PI, -Math.PI + halfSpan);
+    drawDoor(-halfSpan, 0);
+
+    // Center seam emblem when mostly closed.
+    if (closeFrac > 0.6) {
+      ctx.globalAlpha = (closeFrac - 0.6) / 0.4;
+      ctx.fillStyle = 'rgba(156,163,175,0.45)';
+      ctx.font = `600 ${Math.max(11, Math.round(r * 0.06))}px "Space Grotesk", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(state === 'ready' ? 'TARGET HIDDEN' : 'TURN THE DIAL', cx, cy - r * 0.46);
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore(); // end dial clip
+
+  // Dial needle (shown during guess, revealing, reveal, and menu demo).
+  if (state === 'guess' || state === 'revealing' || state === 'reveal' || state === 'menu') {
+    const a = valToAngle(dial);
+    const tipX = cx + Math.cos(a) * (r * 0.94), tipY = cy + Math.sin(a) * (r * 0.94);
+    ctx.save();
+    ctx.shadowColor = 'rgba(224,112,61,0.55)'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#E0703D';
+    ctx.lineWidth = Math.max(4, r * 0.025);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipX, tipY); ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Grab knob on the rim when guessing.
+    if (state === 'guess') {
+      const kx = cx + Math.cos(a) * (r + 14), ky = cy + Math.sin(a) * (r + 14);
+      ctx.fillStyle = '#E8C25A';
+      ctx.beginPath(); ctx.arc(kx, ky, dragging ? 13 : 10.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1A1A2E'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Center pivot hub.
+  ctx.fillStyle = '#C8572E';
+  ctx.beginPath(); ctx.arc(cx, cy, Math.max(13, r * 0.075), Math.PI, 0, false); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#F9FAFB';
+  ctx.beginPath(); ctx.arc(cx, cy - 2, Math.max(4, r * 0.022), 0, Math.PI * 2); ctx.fill();
+
+  // Base plate bar.
+  ctx.fillStyle = '#2B2E4B';
+  ctx.fillRect(cx - r - 18, cy, (r + 18) * 2, 12);
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.lineWidth = 1;
+  ctx.strokeRect(cx - r - 18, cy, (r + 18) * 2, 12);
+  ctx.restore();
+
+  // Particles.
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ─────────────────────────────────────────────────
+//  MENUS
+// ─────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+function hideCard() { overlay.classList.add('hidden'); }
+function showCard(html, buttons = []) {
+  card.innerHTML = html + (buttons.length ? `<div class="btns">${buttons.map((b, i) =>
+    `<button class="btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.label}</button>`).join('')}</div>` : '');
+  card.querySelectorAll('.btn').forEach(el => el.addEventListener('click', e => {
+    e.stopPropagation(); ensureAudio(); buttons[+el.dataset.i].run();
+  }));
+  overlay.classList.remove('hidden');
+}
+
+function showMenu() {
+  state = 'menu';
+  document.body.classList.remove('playing');
+  shutter = 0.72; shutterGoal = 0.72; target = 62; dial = 58;
+  showCard(`
+    <h1>Di<em>al</em></h1>
+    <p class="sub">One player peeks at the hidden target on a spectrum and gives a single clue. Everyone else turns the dial to hit the bullseye.</p>
+    <div class="modes">
+      <button class="mode primary" data-m="teams"><span><b>Two Teams</b><small>Amber vs Indigo · first to ${WIN_TEAM} points</small></span><span>play</span></button>
+      <button class="mode" data-m="coop"><span><b>Room Co-op</b><small>${COOP_ROUNDS} rounds together · chase 20+ points</small></span><span>play</span></button>
+    </div>
+    <p class="hint">Zero setup, one screen · Pass &amp; play · Drag the dial or use ← → arrow keys</p>
+  `);
+  card.querySelectorAll('.mode').forEach(el => el.addEventListener('click', () => { ensureAudio(); startMatch(el.dataset.m); }));
+}
+
+function showOver() {
+  state = 'over';
+  const bulls = history.filter(h => h.pts === 4).length;
+  if (mode === 'teams') {
+    const winT = scores[0] >= scores[1] ? 0 : 1;
+    showCard(`
+      <div class="new">MATCH COMPLETE</div>
+      <h1>${teamLabel(winT)} <em>wins</em></h1>
+      <div class="big">${scores[0]} – ${scores[1]}</div>
+      <p class="sub">${round} rounds played · ${bulls} bullseye${bulls === 1 ? '' : 's'}</p>
+    `, [{ label: 'Play again', run: () => startMatch('teams') }, { label: 'Menu', ghost: true, run: showMenu }]);
+  } else {
+    const rank = coopScore >= 24 ? 'Telepathic' : coopScore >= 19 ? 'In Sync' : coopScore >= 14 ? 'Getting Warm' : 'Wildly Off-Wavelength';
+    showCard(`
+      <div class="new">${rank.toUpperCase()}</div>
+      <h1>Room <em>Score</em></h1>
+      <div class="big">${coopScore}</div>
+      <p class="sub">across ${COOP_ROUNDS} rounds · ${bulls} bullseye${bulls === 1 ? '' : 's'}</p>
+    `, [{ label: 'Play again', run: () => startMatch('coop') }, { label: 'Menu', ghost: true, run: showMenu }]);
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────────
+function setDialFromPointer(px, py) {
+  const { cx, cy } = dialGeom();
+  const dx = px - cx, dy = Math.min(0, py - cy);
+  let ang = Math.atan2(dy, dx); // -PI..0
+  if (ang > 0) ang = dx >= 0 ? 0 : -Math.PI;
+  const v = Math.max(0, Math.min(100, ((ang + Math.PI) / Math.PI) * 100));
+  dial = v;
+  const bucket = Math.round(v / 2.5);
+  if (bucket !== lastTickBucket) { lastTickBucket = bucket; sfx.tick(v); }
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (state !== 'guess') return;
+  ensureAudio(); e.preventDefault();
+  dragging = true;
+  canvas.setPointerCapture?.(e.pointerId);
+  setDialFromPointer(e.clientX, e.clientY);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging || state !== 'guess') return;
+  setDialFromPointer(e.clientX, e.clientY);
+});
+const endDrag = () => { dragging = false; };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+document.getElementById('menu-btn').addEventListener('click', e => { e.currentTarget.blur(); showMenu(); });
+const muteBtnEl = document.getElementById('mute-btn');
+muteBtnEl.textContent = muted ? '🔇' : '🔊';
+muteBtnEl.addEventListener('click', e => {
+  e.currentTarget.blur();
+  toggleMute();
+});
+
+window.addEventListener('keydown', e => {
+  if (document.activeElement?.tagName === 'INPUT') return;
+  if (e.code === 'KeyM') { toggleMute(); return; }
+  if (e.code === 'Escape' && state !== 'menu') { showMenu(); return; }
+  if (state === 'guess') {
+    const step = e.shiftKey ? 0.5 : 2;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); dial = Math.max(0, dial - step); sfx.tick(dial); }
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); dial = Math.min(100, dial + step); sfx.tick(dial); }
+    else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); ensureAudio(); lockIn(); }
+  } else if (state === 'ready' && (e.code === 'Enter' || e.code === 'Space')) {
+    e.preventDefault(); ensureAudio(); peekTarget();
+  } else if (state === 'reveal' && (e.code === 'Enter' || e.code === 'Space')) {
+    e.preventDefault(); ensureAudio(); nextTurn();
+  }
+});
+
+// ─────────────────────────────────────────────────
+//  LOOP
+// ─────────────────────────────────────────────────
+let last = 0;
+function frame(ms) {
+  const t = ms / 1000, dt = last ? Math.min(t - last, 1 / 20) : 1 / 60;
+  last = t;
+  const speed = state === 'revealing' ? 1.55 : 4.2;
+  if (shutter < shutterGoal) shutter = Math.min(shutterGoal, shutter + dt * speed);
+  else if (shutter > shutterGoal) shutter = Math.max(shutterGoal, shutter - dt * speed);
+  if (state === 'revealing' && shutter >= 0.999) finishReveal();
+  if (state === 'menu') dial = 50 + Math.sin(t * 0.9) * 28;
+  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  draw();
+  requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

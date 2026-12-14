@@ -118,7 +118,8 @@ const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false, engine = null, screech = null;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })(), engine = null, screech = null;
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
@@ -601,7 +602,7 @@ window.addEventListener('pointercancel', lift);
 window.addEventListener('keydown', e => {
   ensureAudio();
   if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'paused') resume(); else pause(); return; }
-  if (e.code === 'KeyM') { muted = !muted; if (muted) quietAudio(); return; }
+  if (e.code === 'KeyM') { toggleMute(); if (muted) quietAudio(); return; }
   if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) { keys.add(e.code); e.preventDefault(); }
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();

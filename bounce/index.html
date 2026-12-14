@@ -385,7 +385,8 @@ resize();
 // ─────────────────────────────────────────────────
 //  AUDIO
 // ─────────────────────────────────────────────────
-let AC = null, muted = false;
+let AC = null, muted = (() => { try { return localStorage.getItem('arcade-muted') === '1'; } catch { return false; } })();
+function toggleMute() { toggleMute(); try { localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch {} }
 function ensureAudio() {
   if (AC) return;
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -875,7 +876,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { if (state === 'paused') resume(); else showPause(); }
   if ((e.key === 'r' || e.key === 'R') && (state === 'playing' || state === 'dead')) newGame(G.level);
-  if (e.key === 'm' || e.key === 'M') muted = !muted;
+  if (e.key === 'm' || e.key === 'M') toggleMute();
 });
 window.addEventListener('keyup', e => {
   if (KEYS[e.key]) keys[KEYS[e.key]] = false;
